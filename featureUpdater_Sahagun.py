@@ -6,7 +6,9 @@ import json
 from datetime import datetime
 from datetime import date
 from itertools import groupby
+from arcgis import GIS
 import operator
+import csv
 
 # this loads environment variables
 load_dotenv()
@@ -156,6 +158,8 @@ def impactoOfertaInmobiliaria(ofertaFeatures, cur, conn):
             )
             actofertasmerinmfechmod = datetime.fromtimestamp(
                 (item["last_edited_date"]) / 1000
+                if item["last_edited_date"] != None
+                else 0
             )
             actofertasmerinmipmod = (
                 item["created_user"] if item["created_user"] != None else ""
@@ -178,8 +182,8 @@ def impactoOfertaInmobiliaria(ofertaFeatures, cur, conn):
                 actnumconofe,
                 actnombreofe,
                 actofertasmerinmipmod,
-                # actofertasmerinmfechmod,
-                datetime.now(),
+                actofertasmerinmfechmod,
+                # datetime.now(),
                 actofertasmerinmusumod,
                 actofertasmerinmipcre,
                 actofertasmerinmfechcre,
@@ -200,11 +204,14 @@ def impactoOfertaInmobiliaria(ofertaFeatures, cur, conn):
             pass
 
 
-def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
-    t_insert = 0
-    ut = 0
-    uc = 0
-
+def impactoTerrenoConstruccion(
+    terrenoFeatures, unidadesAgrupadas, cur, conn, unidadesEditable
+):
+    cantidadTerrenoInsert = 0
+    cantidadTerrenoUpdates = 0
+    cantidadConstruccionUpdates = 0
+    cantidadConstruccionInsert = 0
+    
     for i in terrenoFeatures:
         npn = i["attributes"]["codigo"]
         actareaterreno = (
@@ -220,12 +227,12 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
             else 0
         )
         # actavaluoterreno = i['attributes']['act_area_r'] if i['attributes']['act_area_r'] != None and i['attributes']['act_area_r'] != "null" else 0
-        # actley56 = True if i["attributes"]["act_ley56"] == 1 else False
+        actley56 = False
         acttipoviaid = (
-            i["attributes"]["clase_via"]
+            i["attributes"]["clase_via"] + 1
             if i["attributes"]["clase_via"] != None
             and i["attributes"]["clase_via"] != "null"
-            else 1
+            else 2
         )
         actestadoviaid = (
             i["attributes"]["estado_vias"]
@@ -261,6 +268,8 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
         )
         actterrenofechmod = datetime.fromtimestamp(
             (i["attributes"]["last_edited_date"]) / 1000
+            if i["attributes"]["last_edited_date"] != None
+            else 0
         )
         actterrenousumod = (
             i["attributes"]["last_edited_user"]
@@ -285,27 +294,27 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
             and i["attributes"]["created_user"] != "null"
             else ""
         )
-        # lindNorte = (
-        #     i["attributes"]["lind"]
-        #     if i["attributes"]["lind"] != None
-        #     else "No registra"
-        # )
-        # lindSur = (
-        #     i["attributes"]["act_lindsur"]
-        #     if i["attributes"]["act_lindsur"] != None
-        #     else "No registra"
-        # )
-        # lindOriente = (
-        #     i["attributes"]["act_linor"]
-        #     if i["attributes"]["act_linor"] != None
-        #     else "No registra"
-        # )
-        # lindOccidente = (
-        #     i["attributes"]["act_linocc"]
-        #     if i["attributes"]["act_linocc"] != None
-        #     else "No registra"
-        # )
-        # linderos = [lindNorte, lindSur, lindOriente, lindOccidente]
+        lindNorte = (
+            i["attributes"]["act_lindnor"]
+            if i["attributes"]["act_lindnor"] != None
+            else "No registra"
+        )
+        lindSur = (
+            i["attributes"]["act_lindsur"]
+            if i["attributes"]["act_lindsur"] != None
+            else "No registra"
+        )
+        lindOriente = (
+            i["attributes"]["act_lindori"]
+            if i["attributes"]["act_lindori"] != None
+            else "No registra"
+        )
+        lindOccidente = (
+            i["attributes"]["act_lindocc"]
+            if i["attributes"]["act_lindocc"] != None
+            else "No registra"
+        )
+        linderos = [lindNorte, lindSur, lindOriente, lindOccidente]
         acttienearearegistra = (
             True if i["attributes"]["tiene_area_registral"] == 1 else False
         )
@@ -384,11 +393,12 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
         )
         actdespojoabandono = True if actdespojoabandono == "Si" else False
         actestratoid = (
-            i["attributes"]["estrato"] if i["attributes"]["estrato"] != None else 7
+            i["attributes"]["estrato"] + 1 if i["attributes"]["estrato"] != None else 8
         )
         actotroestrato = (
             i["attributes"]["otro_estrato_"]
             if i["attributes"]["otro_estrato_"] != None
+            and type(i["attributes"]["otro_estrato_"]) == int
             else 0
         )
         actrelacionpredioid = (
@@ -439,7 +449,9 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
         actautorizanotificaciones = (
             True if i["attributes"]["autoriza_notificaciones"] == 1 else False
         )
-        pk_predio = npn[2:5] + npn[9:11] + npn[11:13] + npn[13:15] +npn[15:19] + npn[19:23]
+        pk_predio = (
+            npn[2:5] + npn[9:11] + npn[11:13] + npn[13:15] + npn[15:19] + npn[19:23]
+        )
         actterrenogeo = i["geometry"]["rings"]
 
         for ir in actterrenogeo:
@@ -461,9 +473,10 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
         register = cur.fetchone()
         predioid = register[0]
 
-        terrenoSelect = "SELECT actterrenoid from public.act_terreno where actpredioid = {};".format(
+        terrenoSelect = "SELECT actterrenofechmod from public.act_terreno where actpredioid = {};".format(
             predioid
         )
+
         updateTerreno = "UPDATE public.act_terreno	SET actterrenousumod='{}',actterrenousucre='{}',actterrenoobsrec='{}',\
             actnumeropredial='{}',actinfluenciaviaid={},acttipoviaid={},actmanzanaveredacod={},actareadigitalterreno={},\
             actterrenoipmod='{}',actestadoviaid={},acttopografiaid={},actterrenofechmod='{}',actdestinacionid={},\
@@ -487,69 +500,109 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
             predioid,
         )
         insertTerreno = "INSERT INTO public.act_terreno (actpredioid,actareaterreno,actareadigitalterreno,\
-            actavaluoterreno,actmanzanaveredacod,actnumeropredial,acttipoviaid,actestadoviaid,\
+            actavaluoterreno,actmanzanaveredacod,actnumeropredial,actley56,acttipoviaid,actestadoviaid,\
             actinfluenciaviaid,acttopografiaid,actdestinacionid,actterrenoipmod,actterrenofechmod,\
             actterrenousumod,actterrenoipcre,actterrenofechcre,actterrenousucre,actterrenodig,\
             actterrenoobsrec,actterrenoestrec,actterrenoobsestdig,actterrenoestdig,actterrenogeo)\
-            VALUES ({},{},{},1,{},'{}',{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f', '{}') returning actterrenoid;".format(
+            VALUES ({},{},{},1,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f', '{}') returning actterrenoid;".format(
             predioid,
             actareaterreno,
             actareadigitalterreno,
             npn[14:17],
             npn,
-            # actley56,
+            actley56,
             acttipoviaid,
             actestadoviaid,
             actinfluenciaviaid,
             acttopografiaid,
             actdestinacionid,
             actterrenoipmod[:19],
-            # actterrenofechmod,
-            datetime.now(),
+            actterrenofechmod,
+            # datetime.now(),
             actterrenousumod[:19],
-            actterrenoipcre,
+            actterrenoipcre[:19],
             actterrenofechcre,
             actterrenousucre[:19],
-            actobservaciones,
+            actobservaciones[:250],
             polygonRings,
         )
 
         actpuntocardinalid = 1
-        # for index, lin in enumerate(linderos):
-        #     actpuntocardinalid = index + 1
-        #     insertLinderos = "INSERT INTO public.act_linderos (actpredioid,actpuntocardinalid,actlinderodes,actlinderoipmod,\
-        #         actlinderofechmod,actlinderousumod,actlinderoactpredioipcre,actlinderofechcre,actlinderousucre)\
-        #         VALUES ({},{},'{}','{}','{}','{}','{}','{}','{}');".format(
-        #         predioid,
-        #         actpuntocardinalid,
-        #         lin,
-        #         actterrenoipmod,
-        #         # actterrenofechmod,
-        #         datetime.now(),
-        #         actterrenousumod,
-        #         actterrenousucre,
-        #         actterrenofechcre,
-        #         actterrenousucre,
-        #     )
+        for index, lin in enumerate(linderos):
+            actpuntocardinalid = index + 1
 
-        #     try:
-        #          cur.execute(insertLinderos)
-        #     except Exception as e:
-        #         print("Error en Update a la tabla linderos con la sentencia: , {}".format(
-        #                 insertLinderos
-        #             ),
-        #             e,)
+            selectLinderos = "SELECT actlinderoid, actlinderofechmod FROM act_linderos WHERE actpredioid = {} AND actpuntocardinalid = {};".format(
+                predioid, actpuntocardinalid
+            )
+
+            insertLinderos = "INSERT INTO public.act_linderos (actpredioid,actpuntocardinalid,actlinderodes,actlinderoipmod,\
+                actlinderofechmod,actlinderousumod,actlinderoactpredioipcre,actlinderofechcre,actlinderousucre)\
+                VALUES ({},{},'{}','{}','{}','{}','{}','{}','{}');".format(
+                predioid,
+                actpuntocardinalid,
+                lin,
+                actterrenoipmod[:20],
+                actterrenofechmod,
+                # datetime.now(),
+                actterrenousumod[:20],
+                actterrenousucre[:20],
+                actterrenofechcre,
+                actterrenousucre[:20],
+            )
+
+            updateLinderos = "UPDATE public.act_linderos SET  actlinderodes = '{}',\
+                actlinderoipmod = '{}', actlinderofechmod = '{}', actlinderousumod = '{}', actlinderoactpredioipcre = '{}',\
+                actlinderofechcre = '{}', actlinderousucre = '{}' WHERE actpredioid = {} AND actpuntocardinalid = {};".format(
+                lin,
+                actterrenoipmod[:20],
+                actterrenofechmod,
+                # datetime.now(),
+                actterrenousumod[:20],
+                actterrenousucre[:20],
+                actterrenofechcre,
+                actterrenousucre[:20],
+                predioid,
+                actpuntocardinalid,
+            )
+
+            cur.execute(selectLinderos)
+            linderoUpdates = cur.fetchone()
+
+            if linderoUpdates:
+                lastEditedDateLinderos = linderoUpdates[1]
+                if lastEditedDateLinderos != actterrenofechmod:
+                    try:
+                        cur.execute(updateLinderos)
+                    except Exception as e:
+                        print(
+                            "Error en Update a la tabla linderos con la sentencia: , {}".format(
+                                updateLinderos
+                            ),
+                            e,
+                        )
+            else:
+                try:
+                    cur.execute(insertLinderos)
+                except Exception as e:
+                    print(
+                        "Error en Update a la tabla linderos con la sentencia: , {}".format(
+                            insertLinderos
+                        ),
+                        e,
+                    )
 
         cur.execute(terrenoSelect)
-       
-        terrenoUpdates = cur.fetchone() if cur.fetchone() else 0
-        # este no funciona
+
+        terrenoUpdates = cur.fetchone()
 
         if terrenoUpdates:
-            if len(terrenoUpdates) > 0:
+            last_edited_date = terrenoUpdates[0]
+
+            if last_edited_date != actterrenofechmod:
                 try:
                     cur.execute(updateTerreno)
-                    ut += 1
+                    cantidadTerrenoUpdates += 1
+                    
                 except Exception as e:
                     print(
                         "Error en Update a la tabla terreno con la sentencia: , {}".format(
@@ -557,20 +610,25 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
                         ),
                         e,
                     )
-
+            else:
+                print("nada que actualizar")
         else:
             try:
                 cur.execute(insertTerreno)
-                t_insert += 1
+                cantidadTerrenoInsert += 1
             except Exception as e:
                 print(
                     "Error al impactar la tabla terreno con la sentencia: , {}".format(
-                        updateTerreno
+                        insertTerreno
                     ),
                     e,
                 )
 
         # print(res)
+        selectDatosLevantamiento = "SELECT actdatoslevantamientoid, act_datoslevantamientofechmod FROM act_datoslevantamiento WHERE actpredioid = {}".format(
+            predioid
+        )
+
         insertDatosLevantamiento = "INSERT INTO public.act_datoslevantamiento \
             (actpredioid,acttienearearegistra,actarearegistral,actproccatastralregistralid,actobservaciones,actfechavisitapredial,tipoidentificacion_id,\
             actnumdocreconocedor,actprimernomreconocedor,actsegnomreconocedor,actprimerapellrecon,actsegapellrecon,actresultadovisitaid,actotroresultadovisita,\
@@ -596,23 +654,82 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
             actestratoid,
             actotroestrato,
             actterrenoipmod[:19],  # HAY QUE MODIFICAR ESTO
-            # actterrenofechmod,
-            datetime.now(),
+            actterrenofechmod,
+            # datetime.now(),
             actterrenousumod[:19],
             actterrenoipcre[:19],
             actterrenofechcre,
             actterrenousucre[:19],
         )
-        try:
-            cur.execute(insertDatosLevantamiento)
-        except Exception as e:
-            print(
-                "Error en el Insert a la tabla datos levantamiento con la sentencia: {} ".format(
-                    insertDatosLevantamiento
-                ),
-                e,
-            )
-        actdatoslevantamientoid = cur.fetchone()[0]
+
+        updateDatosLevantamiento = "UPDATE public.act_datoslevantamiento SET\
+            acttienearearegistra = {},actarearegistral = {}, actproccatastralregistralid = {},\
+            actobservaciones = '{}', actfechavisitapredial = '{}', tipoidentificacion_id = {}, actnumdocreconocedor = '{}',\
+            actprimernomreconocedor = '{}', actsegnomreconocedor = '{}', actprimerapellrecon = '{}', actsegapellrecon = '{}',\
+            actresultadovisitaid = {}, actotroresultadovisita = '{}', actsuscribeactacolin = {}, actdespojoabandono = {},\
+            actestratoid = {}, actotroestrato = '{}', act_datoslevantamientoipmod = '{}', act_datoslevantamientofechmod = '{}',\
+            act_datoslevantamientousumod = '{}', act_datoslevantamientoipcre = '{}', act_datoslevantamientofechcre = '{}', act_datoslevantamientousucre = '{}'\
+            WHERE actpredioid = {}   returning actdatoslevantamientoid;".format(
+            acttienearearegistra,
+            actarearegistral,
+            actproccatastralregistralid,
+            actobservaciones[:99],  # HAY QUE MODIFICAR ESTO
+            actfechavisitapredial,
+            tipoidentificacion_id,
+            actnumdocreconocedor,
+            actprimernomreconocedor,
+            actsegnomreconocedor,
+            actprimerapellrecon,
+            actsegapellrecon,
+            actresultadovisitaid,
+            actotroresultadovisita[:99],
+            actsuscribeactacolin,
+            actdespojoabandono,
+            actestratoid,
+            actotroestrato,
+            actterrenoipmod[:19],  # HAY QUE MODIFICAR ESTO
+            actterrenofechmod,
+            # datetime.now(),
+            actterrenousumod[:19],
+            actterrenoipcre[:19],
+            actterrenofechcre,
+            actterrenousucre[:19],
+            predioid,
+        )
+
+        cur.execute(selectDatosLevantamiento)
+
+        datosLevantamientoUpdates = cur.fetchone()
+
+        if datosLevantamientoUpdates:
+            actdatoslevantamientoid = datosLevantamientoUpdates[0]
+            lastEditedDateDatosLev = datosLevantamientoUpdates[1]
+
+            if lastEditedDateDatosLev != actterrenofechmod:
+                try:
+                    cur.execute(updateDatosLevantamiento)
+                except Exception as e:
+                    print(
+                        "Error en Update a la tabla terreno con la sentencia: , {}".format(
+                            updateDatosLevantamiento
+                        ),
+                        e,
+                    )
+        else:
+            try:
+                cur.execute(insertDatosLevantamiento)
+                actdatoslevantamientoid = cur.fetchone()[0]
+            except Exception as e:
+                print(
+                    "Error en el Insert a la tabla datos levantamiento con la sentencia: {} ".format(
+                        insertDatosLevantamiento
+                    ),
+                    e,
+                )
+
+        selectContactoVisita = "SELECT actcontactovisitaid, actcontactovisitafechmod FROM act_contactovisita WHERE actdatoslevantamientoid = {}".format(
+            actdatoslevantamientoid
+        )
 
         insertContactoVisita = "INSERT INTO public.act_contactovisita (actautorizanotificaciones,actcorreoelectronico,actcelular,\
             actdomicilionotificaciones,actrelacionpredioid,actsegundoapellido,actprimerapellido,actsegundonombre,actprimernombre,\
@@ -631,30 +748,73 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
             actnumerodocumento,
             actdatoslevantamientoid,
             actterrenoipmod[:19],
-            # actterrenofechmod,
-            datetime.now(),
+            actterrenofechmod,
+            # datetime.now(),
             actterrenousumod[:19],
             actterrenoipcre[:19],
             actterrenofechcre,
             actterrenousucre[:19],
         )
-        # print(insertContactoVisita)
-        try:
-            cur.execute(insertContactoVisita)
-        except Exception as e:
-            print(
-                "Error en el Insert a la tabla ContactoVisita, con la sentencia: {}".format(
-                    insertContactoVisita
-                ),
-                e,
-            )
+
+        updateContactoVisita = "UPDATE public.act_contactovisita SET actautorizanotificaciones = {}, actcorreoelectronico ='{}' , actcelular = '{}',\
+            actdomicilionotificaciones = '{}', actrelacionpredioid = {}, actsegundoapellido = '{}', actprimerapellido = '{}', actsegundonombre = '{}', actprimernombre = '{}',\
+            actnumerodocumento = '{}',  actcontactovisitaipmod = '{}', actcontactovisitafechmod = '{}', actcontactovisitausumod = '{}',\
+            actcontactovisitaipcre = '{}', actcontactovisitafechcre = '{}', actcontactovisitausucre = '{}'  WHERE actdatoslevantamientoid = {}; ".format(
+            actautorizanotificaciones,
+            actcorreoelectronico,
+            actcelular,
+            actdomicilionotificaciones,
+            actrelacionpredioid,
+            actsegundoapellido,
+            actprimerapellido,
+            actsegundonombre,
+            actprimernombre,
+            actnumerodocumento,
+            actterrenoipmod[:19],
+            actterrenofechmod,
+            # datetime.now(),
+            actterrenousumod[:19],
+            actterrenoipcre[:19],
+            actterrenofechcre,
+            actterrenousucre[:19],
+            actdatoslevantamientoid,
+        )
+
+        cur.execute(selectContactoVisita)
+        contactoVisitaUpdates = cur.fetchone()
+
+        if contactoVisitaUpdates:
+            lastEditedDateContactoVisita = contactoVisitaUpdates[1]
+
+            if lastEditedDateContactoVisita != actterrenofechmod:
+                try:
+                    cur.execute(updateContactoVisita)
+                except Exception as e:
+                    print(
+                        "Error en el Insert a la tabla ContactoVisita, con la sentencia: {}".format(
+                            updateContactoVisita
+                        ),
+                        e,
+                    )
+        else:
+            try:
+                cur.execute(insertContactoVisita)
+            except Exception as e:
+                print(
+                    "Error en el Insert a la tabla ContactoVisita, con la sentencia: {}".format(
+                        insertContactoVisita
+                    ),
+                    e,
+                )
 
         conn.commit()
 
         """ aca empieza la logica de las construcciones sahagun"""
 
-        construccionesEnTerreno = createConstruccionesByNpn(npn, unidadesAgrupadas)
+        construccionesEnTerreno = createConstruccionesByNpn(str(npn), unidadesAgrupadas)
+        # print(npn,":",construccionesEnTerreno)
         if len(construccionesEnTerreno) > 0:
+            # print(len(construccionesEnTerreno))
             numeroConstruccion = 1
             for construccion in construccionesEnTerreno.items():
                 """Esto accede al conjunto de unidades que pertenecen a una misma construccion en un predio"""
@@ -666,43 +826,55 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
                 actconaltura = 0
                 actconobservaciones = "Sin Observaciones"
                 actconstruccionusumod = (
-                    construccion[1][0]["attributes"]["last_edited_user"] # primera unidad de la construccion
+                    construccion[1][0]["attributes"][
+                        "last_edited_user"
+                    ]  # primera unidad de la construccion
                     if construccion[1][0]["attributes"]["last_edited_user"] != None
-                    else ''
-                )  
+                    else ""
+                )
                 actanoconstruccion = (
-                    construccion[1][0]["attributes"]["act_anio_construccion"] # primera unidad de la construccion
+                    construccion[1][0]["attributes"][
+                        "act_anio_construccion"
+                    ]  # primera unidad de la construccion
                     if construccion[1][0]["attributes"]["act_anio_construccion"] != None
                     else 1900
-                )  
+                )
                 actavaluoconstruccion = 0
                 actareaplanoconstruccion = (
-                    construccion[1][0]["attributes"]["SHAPE__Area"] # primera unidad de la construccion
+                    construccion[1][0]["attributes"][
+                        "SHAPE__Area"
+                    ]  # primera unidad de la construccion
                     if construccion[1][0]["attributes"]["SHAPE__Area"] != None
                     else 999999
-                )  
+                )
 
                 actconstruccionfechmod = (
-                    datetime.fromtimestamp((construccion[1][0]["attributes"]["last_edited_date"]) / 1000)
+                    datetime.fromtimestamp(
+                        (construccion[1][0]["attributes"]["last_edited_date"]) / 1000
+                    )
                     if construccion[1][0]["attributes"]["last_edited_date"] != "null"
                     and construccion[1][0]["attributes"]["last_edited_date"] != None
                     else datetime.now()
-                 )  
+                )
                 actconstruccionipmod = actconstruccionusumod
                 actconstruccionusucre = (
-                    construccion[1][0]["attributes"]["created_user"] # primera unidad de la construccion
+                    construccion[1][0]["attributes"][
+                        "created_user"
+                    ]  # primera unidad de la construccion
                     if construccion[1][0]["attributes"]["created_user"] != None
-                    else ''
-                )  
-                actconstruccionipcre =   actconstruccionusucre
+                    else ""
+                )
+                actconstruccionipcre = actconstruccionusucre
                 actconstruccionfechcre = (
-                    datetime.fromtimestamp((construccion[1][0]["attributes"]["created_date"]) / 1000)
+                    datetime.fromtimestamp(
+                        (construccion[1][0]["attributes"]["created_date"]) / 1000
+                    )
                     if construccion[1][0]["attributes"]["created_date"] != "null"
                     and construccion[1][0]["attributes"]["created_date"] != None
                     else datetime.now()
-                 )  
-                
-                act_pkconstruccion =  pk_predio + str(numeroConstruccion)
+                )
+
+                act_pkconstruccion = pk_predio + str(numeroConstruccion)
 
                 actareadigitalconstruccion = actareaplanoconstruccion
 
@@ -739,82 +911,120 @@ def impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn):
 
                 actnumeropisos = max(actnumeropisos)
 
-        # for construccion in construccionesTerreno:
-        #     # if (npn == v['attributes']['codigo']):
+                nul = "null"
+                default = 0
+                numeroConstruccion += 1
 
-        #    
-        #    
-        #     actareadigitalconstruccion = (
-        #         construccion["attributes"]["SHAPE__Area"]
-        #         if construccion["attributes"]["SHAPE__Area"] != "null"
-        #         and construccion["attributes"]["SHAPE__Area"] != None
-        #         else 0
-        #     )
+                # uc += 1
 
-        #     act_pkconstruccion = (
-        #         construccion["attributes"]["pk_constru"]
-        #         if construccion["attributes"]["pk_constru"] != "null"
-        #         and construccion["attributes"]["pk_constru"] != None
-        #         else 0
-        #     )
-        #     
-            nul = "null"
-            default = 0
-            numeroConstruccion +=1
-
-            uc += 1
-
-            insertConstruccion = "INSERT INTO public.act_construccion (actpredioid,actidentificador,actnumeropisos,actnumerosotanos,\
-                actnumeromezani,actnumerosemisotanos,actanoconstruccion,actavaluoconstruccion,actareaplanoconstruccion,actareadigitalconstruccion,\
-                actconaltura,actconobservaciones,actusuacrea,actconstruccionipmod,actconstruccionfechmod,actconstruccionusumod,actconstruccionipcre,\
-                actconstruccionfechcre,actconstruccionusucre,act_pkconstruccion,actconstruccionestdig,actconstrucciondig,actconstruccionobsrec,actconstruccionestrec,\
-                actconstruccionobsestdig,actconstrucciongeo)\
-                VALUES ({},'{}',{},{},{},{},{},{},{},{},{},'{}',{},'{}','{}','{}','{}','{}','{}','{}','L',False,'Sin Observaciones','F','Sin Observaciones','{}') RETURNING act_pkconstruccion, actpredioid, actconstruccionid;".format(
-                predioid,
-                nul,
-                actnumeropisos,
-                actnumerosotanos,
-                actnumeromezani,
-                actnumerosemisotanos,
-                actanoconstruccion,
-                actavaluoconstruccion,
-                actareaplanoconstruccion,
-                actareadigitalconstruccion,
-                actconaltura,
-                actconobservaciones,
-                default,
-                actconstruccionipmod[:20],
-                # actconstruccionfechmod,
-                datetime.now(),
-                actconstruccionusumod,
-                actconstruccionipcre[:20],
-                actconstruccionfechcre,
-                actconstruccionusucre,
-                act_pkconstruccion,
-                polygonRingsV,
-            )
-
-            try:
-                cur.execute(insertConstruccion)
-                id_predio = cur.fetchone()
-            except Exception as e:
-                print(
-                    "Error en el Insert a la tabla Construcción con la sentencia: {}".format(
-                        insertConstruccion
-                    ), 
-                    e
+                selectConstruccion = "SELECT act_pkconstruccion, actpredioid, actconstruccionid, actconstruccionfechmod FROM public.act_construccion WHERE actpredioid = {} AND act_pkconstruccion = '{}'".format(
+                    predioid, act_pkconstruccion
                 )
 
-                conn.commit()
+                insertConstruccion = "INSERT INTO public.act_construccion (actpredioid,actidentificador,actnumeropisos,actnumerosotanos,\
+                    actnumeromezani,actnumerosemisotanos,actanoconstruccion,actavaluoconstruccion,actareaplanoconstruccion,actareadigitalconstruccion,\
+                    actconaltura,actconobservaciones,actusuacrea,actconstruccionipmod,actconstruccionfechmod,actconstruccionusumod,actconstruccionipcre,\
+                    actconstruccionfechcre,actconstruccionusucre,act_pkconstruccion,actconstruccionestdig,actconstrucciondig,actconstruccionobsrec,actconstruccionestrec,\
+                    actconstruccionobsestdig,actconstrucciongeo)\
+                    VALUES ({},'{}',{},{},{},{},{},{},{},{},{},'{}',{},'{}','{}','{}','{}','{}','{}','{}','L',False,'Sin Observaciones','F','Sin Observaciones','{}') RETURNING act_pkconstruccion, actpredioid, actconstruccionid;".format(
+                    predioid,
+                    nul,
+                    actnumeropisos,
+                    actnumerosotanos,
+                    actnumeromezani,
+                    actnumerosemisotanos,
+                    actanoconstruccion,
+                    actavaluoconstruccion,
+                    actareaplanoconstruccion,
+                    actareadigitalconstruccion,
+                    actconaltura,
+                    actconobservaciones,
+                    default,
+                    actconstruccionipmod[:20],
+                    actconstruccionfechmod,
+                    # datetime.now(),
+                    actconstruccionusumod,
+                    actconstruccionipcre[:20],
+                    actconstruccionfechcre,
+                    actconstruccionusucre,
+                    act_pkconstruccion,
+                    polygonRingsV,
+                )
 
-            '''Inserta las unidades de la construcción en esta parte'''
-            print(id_predio)
-            for unidad in construccion[1]:
-                impactoUnidadCalificacion(id_predio,unidad, cur,conn)
+                updateConstruccion = "UPDATE public.act_construccion SET actidentificador = '{}', actnumeropisos = {}, actnumerosotanos = {},\
+                    actnumeromezani = {}, actnumerosemisotanos = {}, actanoconstruccion = {}, actavaluoconstruccion = {}, actareaplanoconstruccion = {}, actareadigitalconstruccion = {},\
+                    actconaltura = {}, actconobservaciones = '{}', actusuacrea = {}, actconstruccionipmod = '{}', actconstruccionfechmod = '{}', actconstruccionusumod = '{}', actconstruccionipcre = '{}',\
+                    actconstruccionfechcre = '{}', actconstruccionusucre = '{}' , actconstruccionestdig = 'L', actconstrucciondig = False, actconstruccionobsrec = 'Sin Observaciones', actconstruccionestrec = 'F',\
+                    actconstruccionobsestdig = 'Sin Observaciones', actconstrucciongeo = '{}'  WHERE actpredioid = {} AND act_pkconstruccion = '{}' RETURNING act_pkconstruccion, actpredioid, actconstruccionid;".format(
+                    nul,
+                    actnumeropisos,
+                    actnumerosotanos,
+                    actnumeromezani,
+                    actnumerosemisotanos,
+                    actanoconstruccion,
+                    actavaluoconstruccion,
+                    actareaplanoconstruccion,
+                    actareadigitalconstruccion,
+                    actconaltura,
+                    actconobservaciones,
+                    default,
+                    actconstruccionipmod[:20],
+                    actconstruccionfechmod,
+                    # datetime.now(),
+                    actconstruccionusumod,
+                    actconstruccionipcre[:20],
+                    actconstruccionfechcre,
+                    actconstruccionusucre,
+                    polygonRingsV,
+                    predioid,
+                    act_pkconstruccion,
+                )
 
-    print("terreno inserts: {}".format(t_insert))
-    print("terreno updates: {}".format(ut))
-    print("construcciones con codigo en unidad insert :{}".format(uc))
+                cur.execute(selectConstruccion)
+                construccionUpdates = cur.fetchone()
+
+                if construccionUpdates:
+                    id_construccion = construccionUpdates
+                    lastEditedDateConstruccion = construccionUpdates[-1]
+                    if lastEditedDateConstruccion != actconstruccionfechmod:
+                        try:
+                            cur.execute(updateConstruccion)
+                            cantidadConstruccionUpdates +=1
+                        except Exception as e:
+                            print(
+                                "Error en el update a la tabla construcción con la sentencia: {}".format(
+                                    updateConstruccion
+                                ),
+                                e,
+                            )
+                else:
+                    try:
+                        cur.execute(insertConstruccion)
+                        id_construccion = cur.fetchone()
+                        cantidadConstruccionInsert +=1
+                    except Exception as e:
+                        print(
+                            "Error en el Insert a la tabla Construcción con la sentencia: {}".format(
+                                insertConstruccion
+                            ),
+                            e,
+                        )
+
+                    conn.commit()
+
+                """Inserta las unidades de la construcción en esta parte"""
+                # print(id_predio)
+                for unidad in construccion[1]:
+                    impactoUnidadCalificacion(
+                        id_construccion, unidad, cur, conn, unidadesEditable
+                    )
+            # else:
+            #     print("no hay unidades")
+
+    print("terreno inserts: {}".format(cantidadTerrenoInsert))
+    print("terreno updates: {}".format(cantidadTerrenoUpdates))
+    print("construcciones Insert:{}".format(cantidadConstruccionInsert))
+    print("construcciones Updates:{}".format(cantidadConstruccionUpdates))
     return 0
 
 
@@ -829,15 +1039,14 @@ def sumNumericVariables(var1, var2, var3, var4):
     return total_sum
 
 
-def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
+def impactoUnidadCalificacion(
+    id_construccion, unidadEnConstruccion, cur, conn, unidadesEditable
+):
+    # print(unidadEnConstruccion)
     control = []
-    iuc = 0
-
-    controlCount = 0
-   
     pkc = id_construccion[0]
     predio_id = id_construccion[1]
-    
+
     act_predioid = predio_id
     actplantatipoid = (
         unidadEnConstruccion["attributes"]["act_tipo_planta"]
@@ -852,8 +1061,12 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
     acttipoconstruccionid = (
         2 if unidadEnConstruccion["attributes"]["act_tipo_construccion"] == 1 else 1
     )
-    actgasdomiciliario = True if unidadEnConstruccion["attributes"]["act_gas"] == 1 else False
-    acttelefono = True if unidadEnConstruccion["attributes"]["act_telefono"] == 1 else False
+    actgasdomiciliario = (
+        True if unidadEnConstruccion["attributes"]["act_gas"] == 1 else False
+    )
+    acttelefono = (
+        True if unidadEnConstruccion["attributes"]["act_telefono"] == 1 else False
+    )
     actenergiaelectrica = (
         True if unidadEnConstruccion["attributes"]["act_energia"] == 1 else False
     )
@@ -866,7 +1079,7 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
     actuniconsobservaciones = (
         unidadEnConstruccion["attributes"]["act_observaciones"]
         if unidadEnConstruccion["attributes"]["act_observaciones"] != None
-        else ''
+        else ""
     )
     actareaprivadaconstruida = (
         unidadEnConstruccion["attributes"]["act_area_privada"]
@@ -954,6 +1167,8 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
     )
     actunidadcontruccionfechedit = datetime.fromtimestamp(
         (unidadEnConstruccion["attributes"]["last_edited_date"]) / 1000
+        if unidadEnConstruccion["attributes"]["last_edited_date"] != None
+        else 0
     )
     actunidadcontruccionfechcrea = datetime.fromtimestamp(
         (unidadEnConstruccion["attributes"]["created_date"]) / 1000
@@ -986,9 +1201,7 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         if unidadEnConstruccion["attributes"]["act_otro_tipo"]
         else "No registra"
     )
-    # califConvercional
-    #   CLASES
-    # estructura
+
     estructura_estadoconservacion_id = (
         ((unidadEnConstruccion["attributes"]["estructura_grupocalif4"]) - 15)
         if unidadEnConstruccion["attributes"]["estructura_grupocalif4"] != "null"
@@ -1105,7 +1318,9 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
     cocinas = [cocina_tamaño_id, cocina_enchapes_id, cocina_mobiliario_id]
 
     # Usos
-    usoResidencial = unidadEnConstruccion["attributes"]["act_uso_construccin_residencial"]
+    usoResidencial = unidadEnConstruccion["attributes"][
+        "act_uso_construccin_residencial"
+    ]
     usoComercial = unidadEnConstruccion["attributes"]["act_uso_construccion_comercial"]
     usoAnexo = unidadEnConstruccion["attributes"]["act_uso_construccion_anexo"]
     usoIndustrial = unidadEnConstruccion["attributes"][
@@ -1157,16 +1372,24 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
             rings.append(irr)
         polygonRings = (
             "MULTIPOLYGON(("
-            + str(rings)
-            .replace("'", "")
-            .replace("[", "(")
-            .replace("]", ")")
+            + str(rings).replace("'", "").replace("[", "(").replace("]", ")")
             + "))"
         )
 
+    actUnidadObjectId = unidadEnConstruccion["attributes"]["objectid"]
+    actUnidadIdBd = (
+        unidadEnConstruccion["attributes"]["id_bd"]
+        if unidadEnConstruccion["attributes"]["id_bd"] != None
+        else 999999
+    )
     actconstruccionid = id_construccion[2]
 
-    UnidasdInsert = "INSERT INTO public.act_unidadconstruccion (actconstruccionid,actplantaubicacion,\
+    selectUnidad = "SELECT actunidadcontruccionid, actunidadcontruccionfechmod FROM public.act_unidadconstruccion WHERE actunidadcontruccionid = 100000000000"
+    # .format(
+    #     actUnidadIdBd
+    # )
+
+    unidadInsert = "INSERT INTO public.act_unidadconstruccion (actconstruccionid,actplantaubicacion,\
         actareaconstruida,actareadigitalconstruida,actareaprivadacontruidaph,actaltura,acttipodominioid,\
         acttipoconstruccionid,actunidadconsttipoid,actplantatipoid,acttotalhabitaciones,acttotalbanos,\
         acttotallocales,acttotalplantasunidad,actanioconstruccion,actavaluounidadconstruccion,\
@@ -1176,7 +1399,8 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         actunidadcontruccionusucre,actunidadcontruccionfechmod,act_predioid,actunidadconstruccionestrec,\
         actunidadconstruccionestdig,actunidadconstruccionobsrec,actunidadconstrucciondig,\
         actunidadconstruccionobsestdig,actunidadconsgeo)\
-        VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',{},'L','L','Sin Observaciones',False,'NULL','{}') returning actunidadcontruccionid;".format(
+        VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',{},'L','L','Sin Observaciones',False,'NULL','{}')\
+        RETURNING actunidadcontruccionid;".format(
         actconstruccionid,
         actplantaubicacion,
         actareaconstruida,
@@ -1206,27 +1430,108 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         actunidadcontruccionusucre[0:20],
         actunidadcontruccionfechedit,
         actunidadcontruccionusucre,
-        # actunidadcontruccionfechedit,
-        datetime.now(),
+        actunidadcontruccionfechedit,
+        # datetime.now(),
         act_predioid,
         polygonRings,
     )
 
-    try:
-        cur.execute(UnidasdInsert)
-        iuc += 1
-        actunidadcontruccionid = cur.fetchone()[0]
-    except Exception as e:
-        print(
-            "Error al insertar registro: {} en la tabla act_unidadconstruccion".format(
-                UnidasdInsert
-            ), e
-        )
+    unidadUpdate = "UPDATE public.act_unidadconstruccion SET  actplantaubicacion = {},\
+        actareaconstruida = {}, actareadigitalconstruida = {}, actareaprivadacontruidaph = {}, actaltura = {}, acttipodominioid = {},\
+        acttipoconstruccionid = {}, actunidadconsttipoid = {}, actplantatipoid = {}, acttotalhabitaciones = {}, acttotalbanos = {},\
+        acttotallocales = {}, acttotalplantasunidad = {}, actanioconstruccion = {}, actavaluounidadconstruccion = {},\
+        actareaprivadaconstruida = {}, actuniconsobservaciones = '{}', actacueducto = {}, actalcantarillado = {},\
+        actenergiaelectrica = {}, acttelefono = {}, actgasdomiciliario = {}, usoid = {}, actunidadcontruccionipmod = '{}',\
+        actunidadcontruccionusumod = '{}', actunidadcontruccionipcre = '{}', actunidadcontruccionfechcre = '{}',\
+        actunidadcontruccionusucre = '{}', actunidadcontruccionfechmod = '{}', act_predioid = {}, actunidadconstruccionestrec = 'L',\
+        actunidadconstruccionestdig = 'L', actunidadconstruccionobsrec = 'Sin Observaciones', actunidadconstrucciondig = False,\
+        actunidadconstruccionobsestdig = 'NULL', actunidadconsgeo = '{}' WHERE actconstruccionid = {} AND actunidadcontruccionid = {}  returning actunidadcontruccionid;".format(
+        actplantaubicacion,
+        actareaconstruida,
+        actareadigitalconstruida,
+        actareaprivadaconstruidaph,
+        actaltura,
+        acttipodominioid,
+        acttipoconstruccionid,
+        actunidadconsttipoid,
+        actplantatipoid,
+        acttotalhabitaciones,
+        acttotalbanos,
+        acttotallocales,
+        acttotalplantasunidad,
+        actanioconstruccion,
+        actavaluounidadconstruccion,
+        actareaprivadaconstruida,
+        actuniconsobservaciones[:100],
+        actacueducto,
+        actalcantarillado,
+        actenergiaelectrica,
+        acttelefono,
+        actgasdomiciliario,
+        usoid,
+        actunidadcontruccionipmod[0:20],
+        actunidadcontruccionusumod,
+        actunidadcontruccionusucre[0:20],
+        actunidadcontruccionfechedit,
+        actunidadcontruccionusucre,
+        actunidadcontruccionfechedit,
+        # datetime.now(),
+        act_predioid,
+        polygonRings,
+        actconstruccionid,
+        actUnidadIdBd,
+    )
 
-    tipologia = "INSERT INTO public.act_tipologiaconstruccion (actunidadcontruccionid,tipologiatipo_id,actotrotipologia,\
+    cur.execute(selectUnidad)
+    unidadUpdates = cur.fetchone()
+
+    if unidadUpdates:
+        lastEditedDateUnidad = unidadUpdates[1]
+        actunidadconstruccionid = unidadUpdates[0]
+        if lastEditedDateUnidad != actunidadcontruccionfechedit:
+            try:
+                cur.execute(unidadUpdate)
+
+                print("unidad actualizada")
+            except Exception as e:
+                print(
+                    "Error al actualizar registro: {} en la tabla act_unidadconstruccion".format(
+                        unidadUpdate
+                    ),
+                    e,
+                )
+    else:
+        try:
+            cur.execute(unidadInsert)
+            actunidadconstruccionid = cur.fetchone()[0]
+
+            # insertar en el portal
+            query = unidadesEditable[0].query(
+                where="OBJECTID={}".format(actUnidadObjectId)
+            )
+            feature = query.features
+            editedFeature = feature[0]
+            editedFeature.attributes["id_bd"] = actunidadconstruccionid
+
+            update_result = unidadesEditable[0].edit_features(updates=[editedFeature])
+            # print(update_result)
+
+        except Exception as e:
+            print(
+                "Error al insertar registro: {} en la tabla act_unidadconstruccion".format(
+                    unidadInsert
+                ),
+                e,
+            )
+
+    selectTipologia = "SELECT acttipologiaconstruccionid, acttipologiaconstruccionfechmod FROM public.act_tipologiaconstruccion WHERE actunidadcontruccionid = {};".format(
+        actunidadconstruccionid
+    )
+
+    tipologiaInsert = "INSERT INTO public.act_tipologiaconstruccion (actunidadcontruccionid,tipologiatipo_id,actotrotipologia,\
         acttipologiaconstruccionipmod,acttipologiaconstruccionfechmod,acttipologiaconstruccionusumod,acttipologiaconstruccionipcre,\
         acttipologiaconstruccionfechcre,acttipologiaconstruccionusucre) VALUES ({},{},'{}','{}','{}','{}','{}','{}','{}') returning 1;".format(
-        actunidadcontruccionid,
+        actunidadconstruccionid,
         tipologiatipo_id,
         actotrotipologia,
         actunidadcontruccionipmod[:20],
@@ -1237,38 +1542,66 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         actunidadcontruccionusucre,
     )
 
-    try:
-        cur.execute(tipologia)
-        tipologiaId = cur.fetchone()[0]
-        controlCount += tipologiaId
-    except Exception as e:
-        print(
-            "Error al insertar registro: {} en la tabla act_tipologiacinstruccion".format(
-                tipologia
-            ),
-            e,
-        )
+    tipologiaUpdate = "UPDATE public.act_tipologiaconstruccion SET tipologiatipo_id = {}, actotrotipologia = '{}',\
+        acttipologiaconstruccionipmod = '{}', acttipologiaconstruccionfechmod = '{}', acttipologiaconstruccionusumod = '{}', acttipologiaconstruccionipcre = '{}',\
+        acttipologiaconstruccionfechcre = '{}', acttipologiaconstruccionusucre ='{}'  WHERE actunidadcontruccionid = {};".format(
+        tipologiatipo_id,
+        actotrotipologia,
+        actunidadcontruccionipmod[:20],
+        actunidadcontruccionfechedit,
+        actunidadcontruccionusumod,
+        actunidadcontruccionusucre[:20],
+        actunidadcontruccionfechcrea,
+        actunidadcontruccionusucre,
+        actunidadconstruccionid,
+    )
+
+    cur.execute(selectTipologia)
+    tipologiaUpdates = cur.fetchone()
+
+    if tipologiaUpdates:
+        lastEditedDateTipologia = tipologiaUpdates[1]
+        if lastEditedDateTipologia != actunidadcontruccionfechedit:
+            try:
+                cur.execute(tipologiaUpdate)
+            except Exception as e:
+                print(
+                    "Error al actualizar registro: {} en la tabla act_tipologiaconstruccion".format(
+                        tipologiaUpdate
+                    ),
+                    e,
+                )
+    else:
+        try:
+            cur.execute(tipologiaInsert)
+        except Exception as e:
+            print(
+                "Error al insertar registro: {} en la tabla act_tipologiaconstruccion".format(
+                    tipologiaInsert
+                ),
+                e,
+            )
 
     def updateUsoUnidad(uso):
+        # print("esto es un uso", uso)
         if uso:
-            usoSelect = (
-                "SELECT * FROM public.uso Where usoitfcode ={};".format(uso)
-            )
+            usoSelect = "SELECT * FROM public.uso Where usoitfcode ={};".format(uso)
 
             cur.execute(usoSelect)
             response = cur.fetchall()
             try:
                 usoitfcode = response[0][0]
                 unidadUpdate = "UPDATE public.act_unidadconstruccion	SET usoid={}	WHERE actunidadcontruccionid={};".format(
-                    usoitfcode, actunidadcontruccionid
+                    usoitfcode, actunidadconstruccionid
                 )
                 try:
                     cur.execute(unidadUpdate)
-                except:
+                except Exception as e:
                     print(
                         "Registro de unidad con sentencia: {} no agregado ".format(
                             unidadUpdate
-                        )
+                        ),
+                        e,
                     )
             except:
                 pass
@@ -1278,30 +1611,62 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         updateUsoUnidad(usoAnexo)
 
         # CALIFICACION NO CONVERNCIONAL 1
-        noConvencioalInsert = "INSERT INTO public.act_califnoconvencion (actunidadcontruccionid,\
+
+        noConvencionalInsert = "INSERT INTO public.act_califnoconvencion (actunidadcontruccionid,\
             anexotipo_id,actpuntaje,actcalifnoconvencionaipmod,actcalifnoconvencionafechmod,\
             actcalifnoconvencionausumod,actcalifnoconvencionaipcre,actcalifnoconvencionafechcre,\
             actcalifnoconvencionausucre)VALUES ({},{},{},'{}','{}','{}','{}','{}','{}') returning actcalifnoconvencionalid;".format(
-            actunidadcontruccionid,
+            actunidadconstruccionid,
             anexotipo_id,
             actpuntaje,
             actavaluounidadconstruccion,
-            # actunidadcontruccionfechedit,
-            datetime.now(),
-            actunidadcontruccionipmod,
-            actunidadcontruccionusucre,
+            actunidadcontruccionfechedit,
+            # datetime.now(),
+            actunidadcontruccionipmod[:20],
+            actunidadcontruccionusucre[:20],
             actunidadcontruccionfechcrea,
-            actunidadcontruccionusucre,
+            actunidadcontruccionusucre[:20],
         )
-        try:
-            cur.execute(noConvencioalInsert)
-            actunidadcontruccionid = cur.fetchone()
-        except:
-            print(
-                "Error al insertar registro: {} en la tabla act_califnoconvencion".format(
-                    noConvencioalInsert
+
+        noConvencionalUpdate = "UPDATE public.act_califnoconvencion SET \
+            anexotipo_id = {}, actpuntaje = {}, actcalifnoconvencionaipmod = '{}', actcalifnoconvencionafechmod = '{}',\
+            actcalifnoconvencionausumod = '{}', actcalifnoconvencionaipcre = '{}', actcalifnoconvencionafechcre = '{}',\
+            actcalifnoconvencionausucre = '{}' WHERE actunidadcontruccionid = {} returning actcalifnoconvencionalid;".format(
+            anexotipo_id,
+            actpuntaje,
+            actavaluounidadconstruccion,
+            actunidadcontruccionfechedit,
+            # datetime.now(),
+            actunidadcontruccionipmod[:20],
+            actunidadcontruccionusucre[:20],
+            actunidadcontruccionfechcrea,
+            actunidadcontruccionusucre[:20],
+            actunidadconstruccionid,
+        )
+        """ aca reciclo la condicion, si se actualiza una tipologia, se actualizara lo demas"""
+        if tipologiaUpdates and lastEditedDateTipologia != actunidadcontruccionfechedit:
+            # lastEditedDateTipologia = tipologiaUpdates[1]
+            try:
+                cur.execute(noConvencionalUpdate)
+            except Exception as e:
+                print(
+                    "Error al actualizar registro: {} en la tabla act_califnoconvencion".format(
+                        noConvencionalUpdate
+                    ),
+                    e,
                 )
-            )
+
+        else:
+            try:
+                cur.execute(noConvencionalInsert)
+                # actunidadconstruccionid = cur.fetchone()
+            except Exception as e:
+                print(
+                    "Error al insertar registro: {} en la tabla act_califnoconvencion".format(
+                        noConvencionalInsert
+                    ),
+                    e,
+                )
 
     # C  O N V E N C I O N A L
 
@@ -1327,62 +1692,128 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
             ACT_tipo_calificacion_id = 2
             updateUsoUnidad(usoIndustrial)
 
-        califConvencional = "INSERT INTO public.act_califconvencional (calificartipo_id,acttotalcalificacion,actunidadcontruccionid,\
+        convencionalInsert = "INSERT INTO public.act_califconvencional (calificartipo_id,acttotalcalificacion,actunidadcontruccionid,\
             actcalifconvencionaipmod,actcalifconvencionafechmod,actcalifconvencionausumod,actcalifconvencionaipcre,\
             actcalifconvencionafechcre,actcalifconvencionausucre)\
             VALUES ({},{},{},'{}','{}','{}','{}','{}','{}') returning actcalifconvencionalid;".format(
             ACT_tipo_calificacion_id,
             0,
-            actunidadcontruccionid,
+            actunidadconstruccionid,
             actunidadcontruccionipmod[:20],
-            # actunidadcontruccionfechedit,
-            datetime.now(),
+            actunidadcontruccionfechedit,
+            # datetime.now(),
             actunidadcontruccionusumod,
             actunidadcontruccionusucre[:20],
             actunidadcontruccionfechcrea,
             actunidadcontruccionusucre,
         )
-        try:
-            cur.execute(califConvencional)
-            actcalifconvencionalid = cur.fetchone()[0]
 
-        except Exception as e:
-            print(
-                "Error al insertar registro: {} en la tabla act_califconvencional".format(
-                    califConvencional
-                ),
-                e,
-            )
+        convencionalUpdate = "UPDATE public.act_califconvencional SET calificartipo_id = {}, acttotalcalificacion = {}, \
+            actcalifconvencionaipmod = '{}', actcalifconvencionafechmod = '{}', actcalifconvencionausumod = '{}', actcalifconvencionaipcre = '{}',\
+            actcalifconvencionafechcre = '{}', actcalifconvencionausucre = '{}' \
+            WHERE actunidadcontruccionid = {}  returning actcalifconvencionalid;".format(
+            ACT_tipo_calificacion_id,
+            0,
+            actunidadcontruccionipmod[:20],
+            actunidadcontruccionfechedit,
+            # datetime.now(),
+            actunidadcontruccionusumod,
+            actunidadcontruccionusucre[:20],
+            actunidadcontruccionfechcrea,
+            actunidadcontruccionusucre,
+            actunidadconstruccionid,
+        )
+
+        if tipologiaUpdates and lastEditedDateTipologia != actunidadcontruccionfechedit:
+            # lastEditedDateTipologia = tipologiaUpdates[1]
+            try:
+                cur.execute(convencionalUpdate)
+            except Exception as e:
+                print(
+                    "Error al actualizar registro: {} en la tabla act_califconvencional".format(
+                        convencionalUpdate
+                    ),
+                    e,
+                )
+
+        else:
+            try:
+                cur.execute(convencionalInsert)
+                actcalifconvencionalid = cur.fetchone()[0]
+
+            except Exception as e:
+                print(
+                    "Error al insertar registro: {} en la tabla act_califconvencional".format(
+                        convencionalInsert
+                    ),
+                    e,
+                )
 
         def populateGrupo_Object(groupArray, code, estado_conservacion):
             puntajeCount = 0
             # group array es un conjunto de calificaciones de las siguientes categorias: estructura, acabados, baños , cocinas
             if groupArray and code and estado_conservacion:
-                grupoCalificacion = "INSERT INTO public.act_grupocalificacion (actcalifconvencionalid,clasecaliftipo_id,estadoconservacion_id,actsubtotal,\
+                selectGrupo = "SELECT actgrupocalifid, actgrupocaliffechmod FROM public.act_grupocalificacion WHERE actcalifconvencionalid = {}".format(
+                    actcalifconvencionalid
+                )
+
+                grupoCalificacionInsert = "INSERT INTO public.act_grupocalificacion (actcalifconvencionalid,clasecaliftipo_id,estadoconservacion_id,actsubtotal,\
                     actgrupocalifipmod,actgrupocaliffechmod,actgrupocalifusumod,actgrupocalifipcre,actgrupocaliffechcre,actgrupocalifusucre)\
                     VALUES ({},{},{},0,'{}','{}','{}','{}','{}','{}') returning actgrupocalifid;".format(
                     actcalifconvencionalid,
                     code,
                     estado_conservacion,
                     actunidadcontruccionipmod[:20],
-                    # actunidadcontruccionfechedit,
-                    datetime.now(),
+                    actunidadcontruccionfechedit,
+                    # datetime.now(),
                     actunidadcontruccionusumod,
                     actunidadcontruccionusucre[:20],
                     actunidadcontruccionfechcrea,
                     actunidadcontruccionusucre,
                 )
+                grupoCalificacionUpdate = "UPDATE public.act_grupocalificacion SET  clasecaliftipo_id = {}, estadoconservacion_id = {}, actsubtotal = 0,\
+                    actgrupocalifipmod = '{}', actgrupocaliffechmod = '{}' , actgrupocalifusumod  = '{}', actgrupocalifipcre =  '{}', actgrupocaliffechcre = '{}', actgrupocalifusucre = '{}' \
+                    WHERE actcalifconvencionalid = {} returning actgrupocalifid;".format(
+                    code,
+                    estado_conservacion,
+                    actunidadcontruccionipmod[:20],
+                    actunidadcontruccionfechedit,
+                    # datetime.now(),
+                    actunidadcontruccionusumod,
+                    actunidadcontruccionusucre[:20],
+                    actunidadcontruccionfechcrea,
+                    actunidadcontruccionusucre,
+                    actcalifconvencionalid,
+                )
 
-                try:
-                    cur.execute(grupoCalificacion)
-                    actgrupocalifid = cur.fetchone()[0]
+                cur.execute(selectGrupo)
+                grupoUpdates = cur.fetchone()
 
-                except:
-                    print(
-                        "Error al insertar registro: {} en la tabla act_califnoconvencion".format(
-                            grupoCalificacion
+                if grupoUpdates:
+                    lastEditedDateGrupo = grupoUpdates[1]
+                    actgrupocalifid = grupoUpdates[0]
+                    if lastEditedDateGrupo != actunidadcontruccionfechedit:
+                        try:
+                            cur.execute(grupoCalificacionUpdate)
+                        except Exception as e:
+                            print(
+                                "Error al actuzlizar registro: {} en la tabla act_califnoconvencion".format(
+                                    grupoCalificacionUpdate
+                                ),
+                                e,
+                            )
+                else:
+                    try:
+                        cur.execute(grupoCalificacionInsert)
+                        actgrupocalifid = cur.fetchone()[0]
+
+                    except Exception as e:
+                        print(
+                            "Error al insertar registro: {} en la tabla act_califnoconvencion".format(
+                                grupoCalificacionInsert
+                            ),
+                            e,
                         )
-                    )
                 if estado_conservacion == 1:
                     estadoConservacionPuntaje = 0
                 elif estado_conservacion == 2:
@@ -1416,9 +1847,12 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
                             tipoobjetoconstru_id = res[1]
                         else:
                             pass
-                        # print(tipoobjetoconstru_puntos)
+
                         puntajeCount += tipoobjetoconstru_puntos
-                        # print(puntajeCount)
+
+                        selectObjetoConstru = "SELECT actobjetoconstruccionid, actobjetoconstruccionfechmod FROM public.act_objetoconstruccion WHERE actgrupocalifid = {} AND  tipoobjetoconstru_id = {}".format(
+                            actgrupocalifid, tipoobjetoconstru_id
+                        )
 
                         objetoConstruccionInsert = "INSERT INTO public.act_objetoconstruccion (actgrupocalifid,actppuntos,actobjetoconstruccionipmod,\
                             actobjetoconstruccionfechmod,actobjetoconstruccionusumod,actobjetoconstruccionipcre,actobjetoconstruccionfechcre,\
@@ -1427,24 +1861,59 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
                             actgrupocalifid,
                             tipoobjetoconstru_puntos,
                             actunidadcontruccionipmod[:20],
-                            # actunidadcontruccionfechedit,
-                            datetime.now(),
+                            actunidadcontruccionfechedit,
+                            # datetime.now(),
                             actunidadcontruccionusumod,
                             actunidadcontruccionusucre[:20],
                             actunidadcontruccionfechcrea,
                             actunidadcontruccionusucre,
                             tipoobjetoconstru_id,
                         )
-                        try:
-                            cur.execute(objetoConstruccionInsert)
 
-                        except Exception as e:
-                            print(
-                                "Error al insertar registro: {} en la tabla act_objetoconstruccion".format(
-                                    objetoConstruccionInsert
-                                ),
-                                e,
-                            )
+                        objetoConstruccionUpdate = "UPDATE public.act_objetoconstruccion SET , actppuntos = {} actobjetoconstruccionipmod = '{}',\
+                            actobjetoconstruccionfechmod = '{}', actobjetoconstruccionusumod = '{}', actobjetoconstruccionipcre = '{}', actobjetoconstruccionfechcre = '{}',\
+                            actobjetoconstruccionusucre = '{}'  \
+                            WHERE actgrupocalifid = {} AND tipoobjetoconstru_id ={} returning actobjetoconstruccionid;".format(
+                            tipoobjetoconstru_puntos,
+                            actunidadcontruccionipmod[:20],
+                            actunidadcontruccionfechedit,
+                            # datetime.now(),
+                            actunidadcontruccionusumod,
+                            actunidadcontruccionusucre[:20],
+                            actunidadcontruccionfechcrea,
+                            actunidadcontruccionusucre,
+                            actgrupocalifid,
+                            tipoobjetoconstru_id,
+                        )
+
+                        cur.execute(selectObjetoConstru)
+                        objetoUpdates = cur.fetchone()
+
+                        if objetoUpdates:
+                            lastEditedDateObjeto = objetoUpdates[1]
+                            if lastEditedDateObjeto != actunidadcontruccionusumod:
+                                try:
+                                    cur.execute(objetoConstruccionUpdate)
+
+                                except Exception as e:
+                                    print(
+                                        "Error al actualizar registro: {} en la tabla act_objetoconstruccion".format(
+                                            objetoConstruccionUpdate
+                                        ),
+                                        e,
+                                    )
+                        else:
+
+                            try:
+                                cur.execute(objetoConstruccionInsert)
+
+                            except Exception as e:
+                                print(
+                                    "Error al insertar registro: {} en la tabla act_objetoconstruccion".format(
+                                        objetoConstruccionInsert
+                                    ),
+                                    e,
+                                )
 
                     updateCalificacionSubTotal = "UPDATE public.act_grupocalificacion SET actsubtotal={} WHERE actgrupocalifid={};".format(
                         puntajeCount, actgrupocalifid
@@ -1461,12 +1930,8 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         acabadosTotal = populateGrupo_Object(
             acabados, 2, acabados_estadoconservacion_id
         )
-        bañosTotal = populateGrupo_Object(
-            baños, 3, baño_estadoConservacion_id
-        )
-        cocinasTotal = populateGrupo_Object(
-            cocinas, 4, cocina_estadoConservacion_id
-        )
+        bañosTotal = populateGrupo_Object(baños, 3, baño_estadoConservacion_id)
+        cocinasTotal = populateGrupo_Object(cocinas, 4, cocina_estadoConservacion_id)
 
         totalCalificacion = sumNumericVariables(
             cocinasTotal, bañosTotal, acabadosTotal, estructuraTotal
@@ -1477,10 +1942,12 @@ def impactoUnidadCalificacion(id_construccion, unidadEnConstruccion, cur, conn):
         )
         cur.execute(updateCalificacionTotal)
 
+    # else:
+    #     print("aca algo falló")
     conn.commit()
 
     control.append(unidadEnConstruccion)
-    print("unidades validas e insertadas: {}".format(iuc))
+    # print("unidades validas e insertadas: {}".format(iuc))
 
 
 def getPrediosAprobados(cur):
@@ -1492,19 +1959,19 @@ def getPrediosAprobados(cur):
     return prediosAprobados
 
 
-def getCodigoConstruccion(unidad):
-    return unidad["attributes"]["pk_constru"]
+# def getCodigoConstruccion(unidad):
+#     return unidad["attributes"]["pk_constru"]
 
 
-def getNpnConstruccion(construccion):
-    return construccion["attributes"]["codigo_2"]
+# def getNpnConstruccion(construccion):
+#     return construccion["attributes"]["codigo_2"]
 
 
-def getConstruccionesByNpn(npn, construccionesFeatures):
-    filteredConstrucciones = [
-        item for item in construccionesFeatures if npn == item["attributes"]["codigo"]
-    ]
-    return filteredConstrucciones
+# def getConstruccionesByNpn(npn, construccionesFeatures):
+#     filteredConstrucciones = [
+#         item for item in construccionesFeatures if npn == item["attributes"]["codigo"]
+#     ]
+#     return filteredConstrucciones
 
 
 def groupUnidadesByTerreno(unidadConstruccionFeatures):
@@ -1521,13 +1988,6 @@ def groupUnidadesByTerreno(unidadConstruccionFeatures):
 
 
 def groupUnidadesByConstruccion(unidadesAgrupadas):
-    # for x in unidadesAgrupadas:
-    #     cod_const = x["attributes"]["act_id_construccion"]
-    #     print(cod_const)
-    #     if cod_const == None:
-    #         print(x)
-    # print (unidadesAgrupadas)
-
     unidadesAgrupadas.sort(key=lambda x: x["attributes"]["act_id_construccion"])
     grouped_data = {
         key: list(group)
@@ -1545,9 +2005,11 @@ def createConstruccionesByNpn(codigo, unidadesAgrupadas):
         unidadesEnTerreno = unidadesAgrupadas[codigo]
         construccionesEnTerreno = groupUnidadesByConstruccion(unidadesEnTerreno)
 
-        # print("cantidad de construcciones: ", len(construccionesEnTerreno))
-
     return construccionesEnTerreno
+
+
+def getNpnTerreno(terreno):
+    return [terreno["attributes"]["codigo"]]
 
 
 def updateFeaturestoDb():
@@ -1556,7 +2018,7 @@ def updateFeaturestoDb():
     prediosAprobados = [item[0] for item in getPrediosAprobados(cur)]
 
     # clean tables from db before inserting.
-    # cleanTables(cur, conn)
+    cleanTables(cur, conn)
 
     terrenoUrl = os.getenv("featureTerrenoQueryUrl")
     unidadConstruccionUrl = os.getenv("featureUnidadConstruccionQueryUrl")
@@ -1571,19 +2033,20 @@ def updateFeaturestoDb():
         item
         for item in terrenoFeatures
         if item["attributes"]["codigo"] in prediosAprobados
+        and item["attributes"]["last_edited_date"] != None
+        and item["attributes"]["codigo"] != ""
+        and item["attributes"]["resultado_visita"] != None
+        and item["attributes"]["resultado_visita"] != 1
     ]
 
-    terrenoFeatures = [
-        item
-        for item in terrenoFeatures
-        if item["attributes"]["last_edited_date"] != None
-    ]
     print("predios aprobados", len(prediosAprobados))
     print("terreno con estado aprobado", len(terrenoFeatures))
 
     unidadConstruccionFeatures = getFeaturesFromPortal(
         unidadConstruccionUrl, generateToken(unidadConstruccionUrl)
     )
+    print("total de unidades en portal", len(unidadConstruccionFeatures))
+    codigosTerreno = list(map(getNpnTerreno, terrenoFeatures))
 
     unidadConstruccionFeatures = [
         item
@@ -1591,39 +2054,35 @@ def updateFeaturestoDb():
         if item["attributes"]["codigo"] != None
         and item["attributes"]["codigo"] != ""
         and item["attributes"]["act_id_construccion"] != None
+        and item["attributes"]["last_edited_date"] != None
+        # and item["attributes"]["codigo"] in codigosTerreno
     ]
+
+    
+
+
 
     print("cantidad de unidades en portal", len(unidadConstruccionFeatures))
     ofertaFeature = getFeaturesFromPortal(ofertaUrl, generateToken(ofertaUrl))
-    print("Cantidad ofertas inmobiliarias", len(ofertaFeature))
+    print("cantidad ofertas inmobiliarias", len(ofertaFeature))
+
+    """ ESTE BLOQUE LLAMA EL FEATURE DEL PORTAL PARA EDITARLO"""
+    gis = GIS(
+        os.getenv("portalUrl"), os.getenv("portalUsername"), os.getenv("portalpassword")
+    )
+    gdb_sahagun = gis.content.get(os.getenv("unidadItem"))
+
+    unidadesEditable = [x for x in gdb_sahagun.layers if x.url == os.getenv("ucUrl")]
 
     unidadesAgrupadas = groupUnidadesByTerreno(unidadConstruccionFeatures)
+    print(len(unidadesAgrupadas))
 
-    ##### this works because of map function.
-    # unidadCodigos = list(map(getCodigoConstruccion, unidadConstruccionFeatures))
-    # unidadCodigos = [item for item in unidadCodigos if item != None]
-    # print("unidades con pk construccion", len(unidadCodigos))
-    # construccionFeatures = [
-    #     item
-    #     for item in construccionFeatures
-    #     if item["attributes"]["pk_constru"] in unidadCodigos
-    # ]
-    # print("construcciones con unidades", len(construccionFeatures))
+    # impactoOfertaInmobiliaria(ofertaFeature, cur, conn)
+    # print(unidadesAgrupadas["236600101000000170002000000000"])
+    # print(createConstruccionesByNpn("236600101000000170002000000000", unidadesAgrupadas))
+    impactoTerrenoConstruccion(
+        terrenoFeatures, unidadesAgrupadas, cur, conn, unidadesEditable
+    )
 
-    # construccionNpn =  list(map(getNpnConstruccion, construccionFeatures))
-    # print("npn en construcciones: ",len(construccionNpn))
 
-    # construccionesnpn = [
-    #     item
-    #     for item in construccionFeatures
-    #     if str(item["attributes"]["codigo_2"]) in terrenoNpn
-    # ]
-
-    # print(terrenoNpn)
-
-    # print(construccionesnpn)
-    # print(len(construccionesnpn))
-
-    impactoOfertaInmobiliaria(ofertaFeature, cur, conn)
-    impactoTerrenoConstruccion(terrenoFeatures, unidadesAgrupadas, cur, conn)
 updateFeaturestoDb()

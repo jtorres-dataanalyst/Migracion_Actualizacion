@@ -1127,7 +1127,7 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     "act_uso_construccin_industrial"
                 ]  ### arboletes es diferente
                 usoInstitucional = i["attributes"]["act_uso_cons_institucional"]
-
+                
                 if (
                     usoResidencial != None
                     and usoAnexo == None
@@ -1279,11 +1279,11 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                             )
                             try:
                                 cur.execute(unidadUpdate)
-                            except:
+                            except Exception as e:
                                 print(
                                     "Registro de unidad con sentencia: {} no agregado ".format(
                                         unidadUpdate
-                                    )
+                                    ), e
                                 )
                         except:
                             pass
@@ -1311,11 +1311,11 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     try:
                         cur.execute(noConvencioalInsert)
                         actunidadcontruccionid = cur.fetchone()
-                    except:
+                    except Exception as e:
                         print(
                             "Error al insertar registro: {} en la tabla act_califnoconvencion".format(
                                 noConvencioalInsert
-                            )
+                            ), e
                         )
 
                 # C  O N V E N C I O N A L
