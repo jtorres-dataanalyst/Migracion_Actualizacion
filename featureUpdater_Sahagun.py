@@ -211,7 +211,7 @@ def impactoTerrenoConstruccion(
     cantidadTerrenoUpdates = 0
     cantidadConstruccionUpdates = 0
     cantidadConstruccionInsert = 0
-    
+
     for i in terrenoFeatures:
         npn = i["attributes"]["codigo"]
         actareaterreno = (
@@ -602,7 +602,7 @@ def impactoTerrenoConstruccion(
                 try:
                     cur.execute(updateTerreno)
                     cantidadTerrenoUpdates += 1
-                    
+
                 except Exception as e:
                     print(
                         "Error en Update a la tabla terreno con la sentencia: , {}".format(
@@ -610,8 +610,8 @@ def impactoTerrenoConstruccion(
                         ),
                         e,
                     )
-            else:
-                print("nada que actualizar")
+            # else:
+            #     print("nada que actualizar")
         else:
             try:
                 cur.execute(insertTerreno)
@@ -989,7 +989,7 @@ def impactoTerrenoConstruccion(
                     if lastEditedDateConstruccion != actconstruccionfechmod:
                         try:
                             cur.execute(updateConstruccion)
-                            cantidadConstruccionUpdates +=1
+                            cantidadConstruccionUpdates += 1
                         except Exception as e:
                             print(
                                 "Error en el update a la tabla construcción con la sentencia: {}".format(
@@ -1001,7 +1001,7 @@ def impactoTerrenoConstruccion(
                     try:
                         cur.execute(insertConstruccion)
                         id_construccion = cur.fetchone()
-                        cantidadConstruccionInsert +=1
+                        cantidadConstruccionInsert += 1
                     except Exception as e:
                         print(
                             "Error en el Insert a la tabla Construcción con la sentencia: {}".format(
@@ -1384,10 +1384,9 @@ def impactoUnidadCalificacion(
     )
     actconstruccionid = id_construccion[2]
 
-    selectUnidad = "SELECT actunidadcontruccionid, actunidadcontruccionfechmod FROM public.act_unidadconstruccion WHERE actunidadcontruccionid = 100000000000"
-    # .format(
-    #     actUnidadIdBd
-    # )
+    selectUnidad = "SELECT actunidadcontruccionid, actunidadcontruccionfechmod FROM public.act_unidadconstruccion WHERE actunidadcontruccionid = {}".format(
+        actUnidadIdBd
+    )
 
     unidadInsert = "INSERT INTO public.act_unidadconstruccion (actconstruccionid,actplantaubicacion,\
         actareaconstruida,actareadigitalconstruida,actareaprivadacontruidaph,actaltura,acttipodominioid,\
@@ -1492,7 +1491,7 @@ def impactoUnidadCalificacion(
             try:
                 cur.execute(unidadUpdate)
 
-                print("unidad actualizada")
+                # print("unidad actualizada")
             except Exception as e:
                 print(
                     "Error al actualizar registro: {} en la tabla act_unidadconstruccion".format(
@@ -1509,7 +1508,7 @@ def impactoUnidadCalificacion(
             query = unidadesEditable[0].query(
                 where="OBJECTID={}".format(actUnidadObjectId)
             )
-            feature = query.features
+            feature = query.features    
             editedFeature = feature[0]
             editedFeature.attributes["id_bd"] = actunidadconstruccionid
 
@@ -1692,6 +1691,9 @@ def impactoUnidadCalificacion(
             ACT_tipo_calificacion_id = 2
             updateUsoUnidad(usoIndustrial)
 
+        selectConvencional = "SELECT actcalifconvencionalid FROM public.act_califconvencional WHERE actunidadcontruccionid = {}".format(
+            actunidadconstruccionid
+        )
         convencionalInsert = "INSERT INTO public.act_califconvencional (calificartipo_id,acttotalcalificacion,actunidadcontruccionid,\
             actcalifconvencionaipmod,actcalifconvencionafechmod,actcalifconvencionausumod,actcalifconvencionaipcre,\
             actcalifconvencionafechcre,actcalifconvencionausucre)\
@@ -1724,17 +1726,22 @@ def impactoUnidadCalificacion(
             actunidadconstruccionid,
         )
 
-        if tipologiaUpdates and lastEditedDateTipologia != actunidadcontruccionfechedit:
-            # lastEditedDateTipologia = tipologiaUpdates[1]
-            try:
-                cur.execute(convencionalUpdate)
-            except Exception as e:
-                print(
-                    "Error al actualizar registro: {} en la tabla act_califconvencional".format(
-                        convencionalUpdate
-                    ),
-                    e,
-                )
+        cur.execute(selectConvencional)
+        convencionalUpdates = cur.fetchone()
+
+        if convencionalUpdates:
+            actcalifconvencionalid = convencionalUpdates[0]
+            if lastEditedDateTipologia != actunidadcontruccionfechedit:
+                # lastEditedDateTipologia = tipologiaUpdates[1]
+                try:
+                    cur.execute(convencionalUpdate)
+                except Exception as e:
+                    print(
+                        "Error al actualizar registro: {} en la tabla act_califconvencional".format(
+                            convencionalUpdate
+                        ),
+                        e,
+                    )
 
         else:
             try:
@@ -1870,7 +1877,7 @@ def impactoUnidadCalificacion(
                             tipoobjetoconstru_id,
                         )
 
-                        objetoConstruccionUpdate = "UPDATE public.act_objetoconstruccion SET , actppuntos = {} actobjetoconstruccionipmod = '{}',\
+                        objetoConstruccionUpdate = "UPDATE public.act_objetoconstruccion SET  actppuntos = {}, actobjetoconstruccionipmod = '{}',\
                             actobjetoconstruccionfechmod = '{}', actobjetoconstruccionusumod = '{}', actobjetoconstruccionipcre = '{}', actobjetoconstruccionfechcre = '{}',\
                             actobjetoconstruccionusucre = '{}'  \
                             WHERE actgrupocalifid = {} AND tipoobjetoconstru_id ={} returning actobjetoconstruccionid;".format(
@@ -1903,7 +1910,6 @@ def impactoUnidadCalificacion(
                                         e,
                                     )
                         else:
-
                             try:
                                 cur.execute(objetoConstruccionInsert)
 
@@ -2018,7 +2024,7 @@ def updateFeaturestoDb():
     prediosAprobados = [item[0] for item in getPrediosAprobados(cur)]
 
     # clean tables from db before inserting.
-    cleanTables(cur, conn)
+    # cleanTables(cur, conn)
 
     terrenoUrl = os.getenv("featureTerrenoQueryUrl")
     unidadConstruccionUrl = os.getenv("featureUnidadConstruccionQueryUrl")
@@ -2057,10 +2063,6 @@ def updateFeaturestoDb():
         and item["attributes"]["last_edited_date"] != None
         # and item["attributes"]["codigo"] in codigosTerreno
     ]
-
-    
-
-
 
     print("cantidad de unidades en portal", len(unidadConstruccionFeatures))
     ofertaFeature = getFeaturesFromPortal(ofertaUrl, generateToken(ofertaUrl))
