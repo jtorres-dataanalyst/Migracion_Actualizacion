@@ -1501,7 +1501,7 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
 
 def getPrediosAprobados(cur):
     selectPrediosAprobados = (
-        "SELECT actpredionumpred FROM act_predio --WHERE actpredioestado ='S'"
+        "SELECT actpredionumpred FROM act_predio WHERE actpredioestado ='S'"
     )
     cur.execute(selectPrediosAprobados)
     prediosAprobados = cur.fetchall()
@@ -1588,7 +1588,7 @@ def updateFeaturestoDb():
     print("construcciones con match en terreno:", len(construccionesnpn))
     #impactoOfertaInmobiliaria(ofertaFeature, cur, conn)
     impactoTerrenoConstruccion(terrenoFeatures, construccionesnpn, cur, conn)
-    #impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn)
+    impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn)
 
 
 updateFeaturestoDb()
