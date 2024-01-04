@@ -1,3 +1,5 @@
+# -*- coding: utf-8 -*-
+import csv
 from dotenv import load_dotenv
 import os
 import psycopg2
@@ -78,6 +80,7 @@ def getFeaturesFromPortal(queryUrl, token, where="1=1"):
 
 # funtion to clear all tables from database
 def cleanTables(cursor, connection):
+    cursor.execute("DELETE FROM act_terrenozhg;")
     cursor.execute("DELETE FROM act_tipologiaconstruccion;")
     cursor.execute("DELETE FROM act_linderos;")
     cursor.execute("DELETE FROM act_objetoconstruccion;")
@@ -90,6 +93,7 @@ def cleanTables(cursor, connection):
     cursor.execute("DELETE FROM act_ofertasmerinm;")
     cursor.execute("DELETE FROM act_contactovisita;")
     cursor.execute("DELETE FROM act_datoslevantamiento;")
+    cursor.execute("ALTER SEQUENCE actterzhgid RESTART WITH 1;")
     cursor.execute("ALTER SEQUENCE actterrenoid RESTART WITH 1;")
     cursor.execute("ALTER SEQUENCE actconstruccionid RESTART WITH 1;")
     cursor.execute("ALTER SEQUENCE actunidadcontruccionid RESTART WITH 1;")
@@ -105,7 +109,7 @@ def impactoOfertaInmobiliaria(ofertaFeatures, cur, conn):
     for i in ofertaFeatures:
         item = i["attributes"]
         # create a select statement to get predioid and link the oferta
-        selectPredioId = "select actpredioid from public.act_predio where actpredionumpred = '{}'".format(
+        selectPredioId = "select actpredioid from public.act_predio where actpredionumpred = '{}' and actpredioestado = 'S'".format(
             item["codigo_terreno"]
         )
         cur.execute(selectPredioId)
@@ -262,7 +266,7 @@ def impactoTerrenoConstruccion(
             i["attributes"]["last_edited_user"]
             if i["attributes"]["last_edited_user"] != None
             and i["attributes"]["last_edited_user"] != "null"
-            else 1
+            else "user"
         )
         actterrenofechmod = datetime.fromtimestamp(
             (i["attributes"]["last_edited_date"]) / 1000
@@ -273,7 +277,7 @@ def impactoTerrenoConstruccion(
             i["attributes"]["last_edited_user"]
             if i["attributes"]["last_edited_user"] != None
             and i["attributes"]["last_edited_user"] != "null"
-            else 1
+            else 'user'
         )
         actterrenoipcre = (
             i["attributes"]["created_user"]
@@ -327,12 +331,12 @@ def impactoTerrenoConstruccion(
         actobservaciones = (
             i["attributes"]["act_observ"]
             if i["attributes"]["act_observ"] != None
-            else "No registra"
+            else ""
         )
-        actfechavisitapredial = (
-            datetime.fromtimestamp((i["attributes"]["act_fecha_"]) / 1000)
+
+        actfechavisitapredial = datetime.fromtimestamp((i["attributes"]["act_fecha_"]) / 1000
             if i["attributes"]["act_fecha_"] != None
-            else datetime.fromtimestamp((i["attributes"]["last_edited_date"]) / 1000)
+            else 1698791708
         )
 
         tipoidentificacion_id = (
@@ -450,25 +454,44 @@ def impactoTerrenoConstruccion(
         pk_predio = (
             npn[2:5] + npn[9:11] + npn[11:13] + npn[13:15] + npn[15:19] + npn[19:23]
         )
-        actterrenogeo = i["geometry"]["rings"]
 
-        for ir in actterrenogeo:
-            rings = []
-            for ri in ir:
-                irr = "{} {}".format(ri[0], ri[1])
-                rings.append(irr)
-            polygonRings = (
-                "MULTIPOLYGON(("
-                + str(rings).replace("'", "").replace("[", "(").replace("]", ")")
-                + "))"
-            )
+        folio  = i["attributes"]["folio"]
 
-        selectActPredio = "SELECT actpredioid,actpredionumpred  FROM public.act_predio WHERE actpredionumpred = '{}';".format(
-            npn
+        actterrenogeo = (i["geometry"]["rings"] if i["geometry"] else None)
+        
+
+        if actterrenogeo:
+
+            for ir in actterrenogeo:
+                rings = []
+                for ri in ir:
+                    irr = "{} {}".format(ri[0], ri[1])
+                    rings.append(irr)
+                polygonRings = (
+                    "MULTIPOLYGON(("
+                    + str(rings).replace("'", "").replace("[", "(").replace("]", ")")
+                    + "))"
+                )
+        else:
+            print("geometria invalida: ", npn)
+            continue
+
+        
+        selectActPredio = "SELECT actpredioid,actpredionumpred  FROM public.act_predio WHERE actprediomatricula = '{}' and actpredioestado = 'S';".format(
+            folio
         )
 
         cur.execute(selectActPredio)
-        predioid = cur.fetchone()[0]
+        existeFolio = cur.fetchone()
+        if existeFolio:
+            predioid = existeFolio[0]
+        
+        else:
+            selectActPredio = "SELECT actpredioid,actpredionumpred  FROM public.act_predio WHERE actpredionumpred = '{}' and actpredioestado = 'S';".format(
+            npn
+            )
+            cur.execute(selectActPredio)
+            predioid = cur.fetchone()[0]
 
         terrenoSelect = "SELECT actterrenofechmod from public.act_terreno where actpredioid = {};".format(
             predioid
@@ -500,8 +523,8 @@ def impactoTerrenoConstruccion(
             actavaluoterreno,actmanzanaveredacod,actnumeropredial,actley56,acttipoviaid,actestadoviaid,\
             actinfluenciaviaid,acttopografiaid,actdestinacionid,actterrenoipmod,actterrenofechmod,\
             actterrenousumod,actterrenoipcre,actterrenofechcre,actterrenousucre,actterrenodig,\
-            actterrenoobsrec,actterrenoestrec,actterrenoobsestdig,actterrenoestdig,actterrenogeo)\
-            VALUES ({},{},{},1,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f', '{}') returning actterrenoid;".format(
+            actterrenoobsrec,actterrenoestrec,actterrenoobsestdig,actterrenoestdig,actterrenogeo, actterrenogeoproj)\
+            VALUES ({},{},{},1,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f', '{}',ST_Transform(ST_GeomFromText('{}', 4326), 9377)) returning actterrenoid;".format(
             predioid,
             actareaterreno,
             actareadigitalterreno,
@@ -522,6 +545,7 @@ def impactoTerrenoConstruccion(
             actterrenousucre[:19],
             actobservaciones[:250],
             polygonRings,
+            polygonRings
         )
 
         actpuntocardinalid = 1
@@ -806,7 +830,7 @@ def impactoTerrenoConstruccion(
      
         """ aca empieza la logica de las construcciones sahagun"""
 
-        construccionesEnTerreno = createConstruccionesByNpn(str(npn), unidadesAgrupadas)
+        construccionesEnTerreno = createConstruccionesByNpn(npn, unidadesAgrupadas)
         # print(npn,":",construccionesEnTerreno)
         if len(construccionesEnTerreno) > 0:
             # print(len(construccionesEnTerreno))
@@ -872,7 +896,7 @@ def impactoTerrenoConstruccion(
                 act_pkconstruccion = pk_predio + str(numeroConstruccion)
 
                 actareadigitalconstruccion = actareaplanoconstruccion
-
+                actnumeroconstruccion = 0
                 try:
                     actterrenogeo = construccion[1][0]["geometry"]["rings"]
                     for ir in actterrenogeo:
@@ -893,7 +917,7 @@ def impactoTerrenoConstruccion(
                     polygonRingsV = "POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))"
 
                 for unidad in construccion[1]:
-                    actnumeropisos.append(unidad["attributes"]["act_planta"])
+                    actnumeropisos.append(unidad["attributes"]["act_planta"] if unidad["attributes"]["act_planta"] else 0)
                     planta_tipo = unidad["attributes"]["act_tipo_planta"]
                     actconaltura = actconaltura + unidad["attributes"]["act_altura"]
 
@@ -920,8 +944,9 @@ def impactoTerrenoConstruccion(
                     actnumeromezani,actnumerosemisotanos,actanoconstruccion,actavaluoconstruccion,actareaplanoconstruccion,actareadigitalconstruccion,\
                     actconaltura,actconobservaciones,actusuacrea,actconstruccionipmod,actconstruccionfechmod,actconstruccionusumod,actconstruccionipcre,\
                     actconstruccionfechcre,actconstruccionusucre,act_pkconstruccion,actconstruccionestdig,actconstrucciondig,actconstruccionobsrec,actconstruccionestrec,\
-                    actconstruccionobsestdig,actconstrucciongeo)\
-                    VALUES ({},'{}',{},{},{},{},{},{},{},{},{},'{}',{},'{}','{}','{}','{}','{}','{}','{}','L',False,'Sin Observaciones','F','Sin Observaciones','{}') RETURNING act_pkconstruccion, actpredioid, actconstruccionid;".format(
+                    actconstruccionobsestdig,actconstrucciongeo, actnumeroconstruccion, actconstrucciongeoproj )\
+                    VALUES ({},'{}',{},{},{},{},{},{},{},{},{},'{}',{},'{}','{}','{}','{}','{}','{}','{}','L',False,'Sin Observaciones','F','Sin Observaciones','{}', {}, ST_Transform(ST_GeomFromText('{}', 4326), 9377))\
+                    RETURNING act_pkconstruccion, actpredioid, actconstruccionid;".format(
                     predioid,
                     nul,
                     actnumeropisos,
@@ -944,6 +969,8 @@ def impactoTerrenoConstruccion(
                     actconstruccionusucre,
                     act_pkconstruccion,
                     polygonRingsV,
+                    actnumeroconstruccion,
+                    polygonRingsV
                 )
 
                 updateConstruccion = "UPDATE public.act_construccion SET actidentificador = '{}', actnumeropisos = {}, actnumerosotanos = {},\
@@ -1038,11 +1065,39 @@ def impactoUnidadCalificacion(
     id_construccion, unidadEnConstruccion, cur, conn, unidadesEditable
 ):
     # print(unidadEnConstruccion)
-    control = []
+    # control = []
     pkc = id_construccion[0]
     predio_id = id_construccion[1]
 
     act_predioid = predio_id
+
+    npnUnidad = unidadEnConstruccion["attributes"]["codigo"]
+    folioUnidad = unidadEnConstruccion["attributes"]["folio"]
+    esPH = int(npnUnidad[21]) == 9
+
+    if esPH:
+        selectPredioIdPh = "select actpredioid from act_predio ap where  actpredionupre = '{}' and actpredioestado = 'S';".format(
+                            folioUnidad
+                        )
+        cur.execute(selectPredioIdPh) 
+        predio_id_existe = cur.fetchone()
+        # print(predio_id_existe)
+        if predio_id_existe:
+            act_predioid = predio_id_existe[0]
+        else:
+            selectPredioIdPh = "select actpredioid from act_predio ap where  actpredionumpred = '{}' and actpredioestado = 'S';".format(
+                            npnUnidad
+                        )
+            cur.execute(selectPredioIdPh) 
+            predio_id_existe = cur.fetchone()
+
+            if predio_id_existe:
+                act_predioid = predio_id_existe[0]
+
+            else:
+                print("no se encontró: ", npnUnidad)
+            
+
     actplantatipoid = (
         unidadEnConstruccion["attributes"]["act_tipo_planta"]
         if unidadEnConstruccion["attributes"]["act_tipo_planta"]
@@ -1197,6 +1252,31 @@ def impactoUnidadCalificacion(
         else "No registra"
     )
 
+    # Usos
+    usoResidencial = unidadEnConstruccion["attributes"][
+        "act_uso_construccin_residencial"
+    ]
+    usoComercial = unidadEnConstruccion["attributes"]["act_uso_construccion_comercial"]
+    usoAnexo = unidadEnConstruccion["attributes"]["act_uso_construccion_anexo"]
+    usoIndustrial = unidadEnConstruccion["attributes"][
+        "act_uso_construccion_industrial"
+    ]  
+    usoInstitucional = unidadEnConstruccion["attributes"]["act_uso_cons_institucional"]
+
+    if (
+        usoResidencial != None
+    ):
+        tipo = "res"
+    elif (
+        usoComercial != None or  usoIndustrial != None or usoInstitucional != None
+    ):
+        tipo = "com"
+    else:
+        tipo = "res"
+
+
+    '''Estructura'''
+
     estructura_estadoconservacion_id = (
         ((unidadEnConstruccion["attributes"]["estructura_grupocalif4"]) - 15)
         if unidadEnConstruccion["attributes"]["estructura_grupocalif4"] != "null"
@@ -1221,13 +1301,14 @@ def impactoUnidadCalificacion(
         and unidadEnConstruccion["attributes"]["estructura_grupocalif"] != "null"
         else None
     )
+    
     estructura = [
         estructura_armazon_id,
         estructura_muros_id,
         estructura_cubierta_id,
     ]
 
-    # acabados
+    '''acabados'''
     acabados_estadoconservacion_id = (
         ((unidadEnConstruccion["attributes"]["acabados_grupocalif3"]) - 15)
         if unidadEnConstruccion["attributes"]["acabados_grupocalif3"]
@@ -1258,7 +1339,7 @@ def impactoUnidadCalificacion(
         acabados_pisos_id,
     ]
 
-    # baños
+    '''baños'''
     baño_estadoConservacion_id = (
         ((unidadEnConstruccion["attributes"]["bano_grupocalif3"]) - 15)
         if unidadEnConstruccion["attributes"]["bano_grupocalif3"]
@@ -1285,7 +1366,7 @@ def impactoUnidadCalificacion(
     )
     baños = [baño_tamaño_id, baño_enchapes_id, baño_mobiliario_id]
 
-    # cocinas
+    '''cocinas'''
     cocina_estadoConservacion_id = (
         ((unidadEnConstruccion["attributes"]["cocina_grupocalif3"]) - 15)
         if unidadEnConstruccion["attributes"]["cocina_grupocalif3"]
@@ -1312,51 +1393,7 @@ def impactoUnidadCalificacion(
     )
     cocinas = [cocina_tamaño_id, cocina_enchapes_id, cocina_mobiliario_id]
 
-    # Usos
-    usoResidencial = unidadEnConstruccion["attributes"][
-        "act_uso_construccin_residencial"
-    ]
-    usoComercial = unidadEnConstruccion["attributes"]["act_uso_construccion_comercial"]
-    usoAnexo = unidadEnConstruccion["attributes"]["act_uso_construccion_anexo"]
-    usoIndustrial = unidadEnConstruccion["attributes"][
-        "act_uso_construccion_industrial"
-    ]  ### arboletes es diferente
-    usoInstitucional = unidadEnConstruccion["attributes"]["act_uso_cons_institucional"]
-
-    if (
-        usoResidencial != None
-        and usoAnexo == None
-        and usoIndustrial == None
-        and usoInstitucional == None
-        and usoComercial == None
-    ):
-        tipo = "res"
-    elif (
-        usoResidencial == None
-        and usoAnexo == None
-        and usoIndustrial == None
-        and usoInstitucional == None
-        and usoComercial != None
-    ):
-        tipo = "com"
-    elif (
-        usoResidencial == None
-        and usoAnexo == None
-        and usoIndustrial != None
-        and usoInstitucional == None
-        and usoComercial == None
-    ):
-        tipo = "com"  ## esto deberia ser industrial peros e trata como comercial
-    elif (
-        usoResidencial == None
-        and usoAnexo == None
-        and usoIndustrial == None
-        and usoInstitucional != None
-        and usoComercial == None
-    ):
-        tipo = "com"
-    else:
-        tipo = ""
+    
     # Geometria
 
     actterrenogeo = unidadEnConstruccion["geometry"]["rings"]
@@ -1378,6 +1415,7 @@ def impactoUnidadCalificacion(
         else 999999
     )
     actconstruccionid = id_construccion[2]
+    actnumerounidadcons = 0
 
     selectUnidad = "SELECT actunidadcontruccionid, actunidadcontruccionfechmod FROM public.act_unidadconstruccion WHERE actunidadcontruccionid = {}".format(
         actUnidadIdBd
@@ -1392,8 +1430,8 @@ def impactoUnidadCalificacion(
         actunidadcontruccionusumod,actunidadcontruccionipcre,actunidadcontruccionfechcre,\
         actunidadcontruccionusucre,actunidadcontruccionfechmod,act_predioid,actunidadconstruccionestrec,\
         actunidadconstruccionestdig,actunidadconstruccionobsrec,actunidadconstrucciondig,\
-        actunidadconstruccionobsestdig,actunidadconsgeo)\
-        VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',{},'L','L','Sin Observaciones',False,'NULL','{}')\
+        actunidadconstruccionobsestdig,actunidadconsgeo, actnumerounidadcons,actunidadconsgeoproj )\
+        VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',{},'L','L','Sin Observaciones',False,'NULL','{}', {}, ST_Transform(ST_GeomFromText('{}', 4326), 9377))\
         RETURNING actunidadcontruccionid;".format(
         actconstruccionid,
         actplantaubicacion,
@@ -1428,6 +1466,8 @@ def impactoUnidadCalificacion(
         # datetime.now(),
         act_predioid,
         polygonRings,
+        actnumerounidadcons,
+        polygonRings
     )
 
     unidadUpdate = "UPDATE public.act_unidadconstruccion SET  actplantaubicacion = {},\
@@ -1577,16 +1617,15 @@ def impactoUnidadCalificacion(
             )
 
     def updateUsoUnidad(uso):
-        # print("esto es un uso", uso)
         if uso:
-            usoSelect = "SELECT * FROM public.uso Where usoitfcode ={};".format(uso)
+            usoSelect = "SELECT usoid FROM public.uso Where usoitfcode ={};".format(uso)
 
             cur.execute(usoSelect)
-            response = cur.fetchall()
+            response = cur.fetchone()
             try:
-                usoitfcode = response[0][0]
+                usoid = response[0]
                 unidadUpdate = "UPDATE public.act_unidadconstruccion	SET usoid={}	WHERE actunidadcontruccionid={};".format(
-                    usoitfcode, actunidadconstruccionid
+                    usoid, actunidadconstruccionid
                 )
                 try:
                     cur.execute(unidadUpdate)
@@ -1598,12 +1637,23 @@ def impactoUnidadCalificacion(
                         e,
                     )
             except:
-                pass
-
+                print("update uso saltado")
+    # update de todos los usos
+    if acttipoconstruccionid == 2:
+        updateUsoUnidad(usoAnexo)
+    elif acttipoconstruccionid == 1:
+        if usoid == 0:
+            updateUsoUnidad(usoResidencial)
+        elif usoid == 1 or usoid == 3:
+            if usoInstitucional:
+                updateUsoUnidad(usoInstitucional)
+            elif usoComercial:
+                updateUsoUnidad(usoComercial)
+        elif usoid == 2:
+            updateUsoUnidad(usoIndustrial)
     # N O    C O N V E N C I O N A L
     if usoid == 4:
         if anexotipo_id:
-            updateUsoUnidad(usoAnexo)
 
             # CALIFICACION NO CONVERNCIONAL 1
 
@@ -1675,18 +1725,11 @@ def impactoUnidadCalificacion(
         if usoid == 0 or usoid == None:
             ACT_tipo_calificacion_id = 1
 
-            updateUsoUnidad(usoResidencial)
-
         elif usoid == 1 or usoid == 3:
             ACT_tipo_calificacion_id = 3
-            if usoInstitucional:
-                updateUsoUnidad(usoInstitucional)
-            elif usoComercial:
-                updateUsoUnidad(usoComercial)
 
         elif usoid == 2:
             ACT_tipo_calificacion_id = 2
-            updateUsoUnidad(usoIndustrial)
 
         selectConvencional = "SELECT actcalifconvencionalid FROM public.act_califconvencional WHERE actunidadcontruccionid = {}".format(
             actunidadconstruccionid
@@ -1754,19 +1797,20 @@ def impactoUnidadCalificacion(
                     e,
                 )
 
-        def populateGrupo_Object(groupArray, code, estado_conservacion):
+        def populateGrupo_Object(groupArray, clasecaliftipo_id, estado_conservacion):
             puntajeCount = 0
             # group array es un conjunto de calificaciones de las siguientes categorias: estructura, acabados, baños , cocinas
-            if groupArray and code and estado_conservacion:
-                selectGrupo = "SELECT actgrupocalifid, actgrupocaliffechmod FROM public.act_grupocalificacion WHERE actcalifconvencionalid = {}".format(
-                    actcalifconvencionalid
+            if groupArray  and estado_conservacion:
+                selectGrupo = "SELECT actgrupocalifid, actgrupocaliffechmod FROM public.act_grupocalificacion WHERE actcalifconvencionalid = {} and clasecaliftipo_id ={}".format(
+                    actcalifconvencionalid,
+                    clasecaliftipo_id
                 )
 
                 grupoCalificacionInsert = "INSERT INTO public.act_grupocalificacion (actcalifconvencionalid,clasecaliftipo_id,estadoconservacion_id,actsubtotal,\
                     actgrupocalifipmod,actgrupocaliffechmod,actgrupocalifusumod,actgrupocalifipcre,actgrupocaliffechcre,actgrupocalifusucre)\
                     VALUES ({},{},{},0,'{}','{}','{}','{}','{}','{}') returning actgrupocalifid;".format(
                     actcalifconvencionalid,
-                    code,
+                    clasecaliftipo_id,
                     estado_conservacion,
                     actunidadcontruccionipmod[:20],
                     actunidadcontruccionfechedit,
@@ -1779,7 +1823,7 @@ def impactoUnidadCalificacion(
                 grupoCalificacionUpdate = "UPDATE public.act_grupocalificacion SET  clasecaliftipo_id = {}, estadoconservacion_id = {}, actsubtotal = 0,\
                     actgrupocalifipmod = '{}', actgrupocaliffechmod = '{}' , actgrupocalifusumod  = '{}', actgrupocalifipcre =  '{}', actgrupocaliffechcre = '{}', actgrupocalifusucre = '{}' \
                     WHERE actcalifconvencionalid = {} returning actgrupocalifid;".format(
-                    code,
+                    clasecaliftipo_id,
                     estado_conservacion,
                     actunidadcontruccionipmod[:20],
                     actunidadcontruccionfechedit,
@@ -1800,6 +1844,7 @@ def impactoUnidadCalificacion(
                     if lastEditedDateGrupo != actunidadcontruccionfechedit:
                         try:
                             cur.execute(grupoCalificacionUpdate)
+                            print("actualizados")
                         except Exception as e:
                             print(
                                 "Error al actuzlizar registro: {} en la tabla act_califnoconvencion".format(
@@ -1854,6 +1899,17 @@ def impactoUnidadCalificacion(
                             tipoobjetoconstru_puntos = res[0]
                             tipoobjetoconstru_id = res[1]
                         else:
+                            # objetoConstruccionSearch = "SELECT tipoobjetoconstru_puntos, tipoobjetoconstru_id\
+                            #             FROM public.tipoobjetoconstru\
+                            #             WHERE tipoobjetoconstru_itfcode = {} \
+                            #             AND tipoobjetoconstru_descripcion ILIKE '%residencial%';".format(
+                            #             o
+                            #             )
+                            # cur.execute(objetoConstruccionSearch)
+                            # res = cur.fetchone()
+
+                            # tipoobjetoconstru_puntos = res[0]
+                            # tipoobjetoconstru_id = res[1]
                             continue
 
                         puntajeCount += tipoobjetoconstru_puntos
@@ -1951,28 +2007,42 @@ def impactoUnidadCalificacion(
 
     # else:
     #     print("aca algo falló")
-    conn.commit()
+    # conn.commit()
 
-    control.append(unidadEnConstruccion)
+    # control.append(unidadEnConstruccion)
     # print("unidades validas e insertadas: {}".format(iuc))
 
 
 def getPrediosAprobados(cur):
-    selectPrediosAprobados = (
-        "SELECT actpredionumpred FROM act_predio WHERE actpredioestado ='S' AND sueloid = 1;"
+    selectFoliosAprobados = (
+        "SELECT actprediomatricula  FROM act_predio WHERE actpredioestado ='S';"
     )
-    cur.execute(selectPrediosAprobados)
-    prediosAprobados = cur.fetchall()
-    return prediosAprobados
+
+    selectNpnAprobados = (
+        "SELECT actpredionumpred  FROM act_predio WHERE actpredioestado ='S';"
+    )
+
+    cur.execute(selectFoliosAprobados)
+    prediosFolioAprobados = cur.fetchall()
+
+    cur.execute(selectNpnAprobados)
+    prediosNpnAprobados = cur.fetchall()
+
+    return prediosFolioAprobados, prediosNpnAprobados
 
 
 def groupUnidadesByTerreno(unidadConstruccionFeatures):
-    unidadConstruccionFeatures.sort(key=lambda x: x["attributes"]["codigo"])
+     # Create a new attribute "npn_22" based on the original "codigo"
+    for feature in unidadConstruccionFeatures:
+        feature["attributes"]["npn_22"] = feature["attributes"]["codigo"][0:22]
+
+
+    unidadConstruccionFeatures.sort(key=lambda x: x["attributes"]["npn_22"])
     # Group the data based on the 'code' value
     grouped_data = {
         key: list(group)
         for key, group in groupby(
-            unidadConstruccionFeatures, key=lambda x: x["attributes"]["codigo"]
+            unidadConstruccionFeatures, key=lambda x: x["attributes"]["npn_22"]
         )
     }
 
@@ -1992,64 +2062,100 @@ def groupUnidadesByConstruccion(unidadesAgrupadas):
 
 
 def createConstruccionesByNpn(codigo, unidadesAgrupadas):
+    #search using npn till digit 22
+    npn_22 = codigo[0:22]
     construccionesEnTerreno = {}
-    if codigo in unidadesAgrupadas:
-        unidadesEnTerreno = unidadesAgrupadas[codigo]
+    if npn_22 in unidadesAgrupadas:
+        unidadesEnTerreno = unidadesAgrupadas[npn_22]
         construccionesEnTerreno = groupUnidadesByConstruccion(unidadesEnTerreno)
 
     return construccionesEnTerreno
 
 
-def getNpnTerreno(terreno):
-    return [terreno["attributes"]["codigo"]]
+# def getNpnTerreno(terreno):
+#     return [terreno["attributes"]["codigo"]]
 
 
 def updateFeaturestoDb():
     conn = get_db_connection()
     cur = conn.cursor()
-    prediosAprobados = [item[0] for item in getPrediosAprobados(cur)]
+    prediosFolioAprobados = [item[0] for item in getPrediosAprobados(cur)[0]]
+    prediosNpnAprobados = [item[0] for item in getPrediosAprobados(cur)[1]]
+
+    # clean tables from db before inserting.
+    # cleanTables(cur, conn)
 
     terrenoUrl = os.getenv("featureTerrenoQueryUrl")
     unidadConstruccionUrl = os.getenv("featureUnidadConstruccionQueryUrl")
-    ofertaUrl = os.getenv("featureOfertasInmobiliarias")
-
     # get features from portal layers
 
     terrenoFeatures = getFeaturesFromPortal(terrenoUrl, generateToken(terrenoUrl))
     print("total terrenos en  portal", len(terrenoFeatures))
 
-    terrenoFeatures = [
+    # with open(r"output\total_terrenos_sa.csv", "w", newline="") as output_file:
+    #     writer = csv.writer(output_file)
+    #     for item in terrenoFeatures:
+    #         writer.writerow(
+    #             [
+    #                 item["attributes"]["folio"],
+    #                 item["attributes"]["codigo"],
+    #             ]
+    #         )
+    
+    terrenoFeaturesFolio = [
         item
         for item in terrenoFeatures
-        if item["attributes"]["codigo"] in prediosAprobados
-        and item["attributes"]["last_edited_date"] != None
-        and item["attributes"]["codigo"] != ""
-        and item["attributes"]["resultado_visita"] != None
-        and item["attributes"]["resultado_visita"] != 1
+        if str(item["attributes"]["folio"]) in prediosFolioAprobados
+        # and item["attributes"]["last_edited_date"] != None
+        # and item["attributes"]["resultado_visita"] not in (None, 1)
     ]
 
-    print("predios aprobados", len(prediosAprobados))
-    print("terreno con estado aprobado", len(terrenoFeatures))
+    terrenoFeaturesNoCruzaFolio = [
+        item
+        for item in terrenoFeatures
+        if str(item["attributes"]["folio"]) not in prediosFolioAprobados
+    ]
+
+    terrenoFeaturesNpn = [
+        item
+        for item in terrenoFeaturesNoCruzaFolio
+        if str(item["attributes"]["codigo"]) in prediosNpnAprobados
+    ]
+
+    print("terreno con estado aprobado", len(terrenoFeaturesFolio))
+    print("predios que no cruzan por folio y si por npn", len (terrenoFeaturesNpn))
+
+    totalTerrenosAprobados = terrenoFeaturesNpn + terrenoFeaturesFolio
+    
+    # with open(r"output\cruzan_terrenos_sa.csv", "w", newline="") as output_file:
+    #     writer = csv.writer(output_file)
+    #     for item in terrenoFeatures:
+    #         writer.writerow(
+    #             [
+    #                 item["attributes"]["folio"],
+    #                 item["attributes"]["codigo"],
+    #             ]
+    #         )
+            
+    # print("predios aprobados", len(prediosFolioAprobados))
+    
 
     unidadConstruccionFeatures = getFeaturesFromPortal(
         unidadConstruccionUrl, generateToken(unidadConstruccionUrl)
     )
     print("total de unidades en portal", len(unidadConstruccionFeatures))
-    codigosTerreno = list(map(getNpnTerreno, terrenoFeatures))
+    # codigosTerreno = list(map(getNpnTerreno, terrenoFeatures))
 
     unidadConstruccionFeatures = [
         item
         for item in unidadConstruccionFeatures
-        if item["attributes"]["codigo"] != None
-        and item["attributes"]["codigo"] != ""
-        and item["attributes"]["act_id_construccion"] != None
-        and item["attributes"]["last_edited_date"] != None
+        # if item["attributes"]["folio"] not in (None,0) 
+        if item["attributes"]["act_id_construccion"] != None
+        # and item["attributes"]["last_edited_date"] != None
         # and item["attributes"]["codigo"] in codigosTerreno
-    ]
+    ] 
 
-    print("cantidad de unidades en portal", len(unidadConstruccionFeatures))
-    # ofertaFeature = getFeaturesFromPortal(ofertaUrl, generateToken(ofertaUrl))
-    # print("cantidad ofertas inmobiliarias", len(ofertaFeature))
+    print("cantidad de unidades con información portal", len(unidadConstruccionFeatures))
 
     """ ESTE BLOQUE LLAMA EL FEATURE DEL PORTAL PARA EDITARLO"""
     gis = GIS(
@@ -2060,14 +2166,12 @@ def updateFeaturestoDb():
     unidadesEditable = [x for x in gdb_sahagun.layers if x.url == os.getenv("ucUrl")]
 
     unidadesAgrupadas = groupUnidadesByTerreno(unidadConstruccionFeatures)
-    print(len(unidadesAgrupadas))
+    print("las unidades se agruparon en ",len(unidadesAgrupadas), " terrenos")
 
     # impactoOfertaInmobiliaria(ofertaFeature, cur, conn)
-    # print(unidadesAgrupadas["236600101000000170002000000000"])
-    # print(createConstruccionesByNpn("236600101000000170002000000000", unidadesAgrupadas))
-    impactoTerrenoConstruccion(
-        terrenoFeatures, unidadesAgrupadas, cur, conn, unidadesEditable
-    )
+    # impactoTerrenoConstruccion(
+    #     totalTerrenosAprobados, unidadesAgrupadas, cur, conn, unidadesEditable
+    # )
 
 
 updateFeaturestoDb()
