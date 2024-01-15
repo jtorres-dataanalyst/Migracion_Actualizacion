@@ -1,0 +1,86 @@
+# # # # # Credentials
+
+portalUsername = "jbareno"
+portalpassword = "R34lt1x*2023"
+portalUrl = "https://gisrealidad5.com/portal/"
+
+# portalUsername = "Realtix_Admin"
+# portalpassword = "4cHqs3xJbG."
+# portalUrl = "https://gisrealidad5.com/ideportal/"
+
+
+
+# Features
+#     ## san luis Urbano
+# tokenUrl = "https://gisrealidad5.com/portal/sharing/rest/generateToken"
+# featureTerrenoQueryUrl = 'https://gisrealidad5.com/server/rest/services/Hosted/base_sanluis_24_11_gdb/FeatureServer/1/query'
+# # featureConstruccionQueryUrl = 'https://gisrealidad5.com/server/rest/services/Hosted/Capas_Formulario_SanLuis_Urbano_WFL1/FeatureServer/0/query'
+# featureConstruccionQueryUrl = 'https://gisrealidad5.com/server/rest/services/Hosted/base_sanluis_24_11_gdb/FeatureServer/0/query'
+# featureUnidadConstruccionQueryUrl ='https://gisrealidad5.com/server/rest/services/Hosted/base_sanluis_24_11_gdb/FeatureServer/2/query'
+# # featureOfertasInmobiliarias = 'https://gisrealidad5.com/server/rest/services/Hosted/Capas_Formulario_SanLuis_Urbano_WFL1/FeatureServer/4/query'
+# # featureNovedadesJuridicas = 'https://gisrealidad5.com/server/rest/services/Hosted/Capas_Formulario_SanLuis_Urbano_WFL1/FeatureServer/3/query'
+
+    # san luis rural
+# tokenUrl = "https://gisrealidad5.com/ideportal/sharing/rest/generateToken"
+# featureTerrenoQueryUrl = 'https://gisrealidad5.com/ideserver/rest/services/Hosted/san_luis_rural_gdb_20_12_gdb/FeatureServer/3/query'
+# featureConstruccionQueryUrl = 'https://gisrealidad5.com/ideserver/rest/services/Hosted/san_luis_rural_gdb_20_12_gdb/FeatureServer/2/query'
+# featureUnidadConstruccionQueryUrl = 'https://gisrealidad5.com/ideserver/rest/services/Hosted/san_luis_rural_gdb_20_12_gdb/FeatureServer/4/query'
+# # featureOfertasInmobiliarias = 'https://gisrealidad5.com/ideserver/rest/services/Hosted/Formulario_Sanluis_RuralV1_gdb/FeatureServer/1/query'
+# # featureNovedadesJuridicas = 'https://gisrealidad5.com/server/rest/services/Hosted/Capas_Formulario_SanLuis_Rural_WFL1/FeatureServer/3/query'
+
+
+    ## Arboletes
+# tokenUrl = 'https://gisrealidad5.com/portal/sharing/rest/generateToken'
+# featureTerrenoQueryUrl = 'https://gisrealidad5.com/server/rest/services/Hosted/Base_arboletes_final_16_11_gdb/FeatureServer/1/query'
+# featureConstruccionQueryUrl = 'https://gisrealidad5.com/server/rest/services/Hosted/Base_arboletes_final_16_11_gdb/FeatureServer/0/query'
+# featureUnidadConstruccionQueryUrl ='https://gisrealidad5.com/server/rest/services/Hosted/Base_arboletes_final_16_11_gdb/FeatureServer/2/query'
+# featureOfertasInmobiliarias = 'https://gisrealidad5.com/server/rest/services/Hosted/Formulario_arboletesV2_gdb/FeatureServer/1/query'
+
+
+   ## Sahagun
+tokenUrl = "https://gisrealidad5.com/portal/sharing/rest/generateToken"
+featureTerrenoQueryUrl= 'https://gisrealidad5.com/server/rest/services/Hosted/Formulario_sahagunv6_gdb/FeatureServer/5/query'
+featureUnidadConstruccionQueryUrl='https://gisrealidad5.com/server/rest/services/Hosted/Formulario_sahagunv6_gdb/FeatureServer/7/query'
+featureOfertasInmobiliarias = 'https://gisrealidad5.com/server/rest/services/Hosted/Formulario_sahagunv6_gdb/FeatureServer/2/query'
+unidadItem = '81cc64432ea3411fbeb0674d6569892c'
+ucUrl = "https://gisrealidad5.com/server/rest/services/Hosted/Formulario_sahagunv6_gdb/FeatureServer/7"
+
+## Barranca
+
+
+# # # # # Produccion sahagun
+
+dbhost        ="sahagun.cu53rtgfdn3f.us-east-1.rds.amazonaws.com"
+database    ="real_multiproposito_sahagun"
+dbuser        ="postgres"
+dbpassword    ="R3alt1x2021*"
+
+
+# # # # # Produccion Arboletes
+
+# dbhost        ="arboletes.cu53rtgfdn3f.us-east-1.rds.amazonaws.com"
+# database    ="real_multiproposito_arboletes"
+# dbuser        ="postgres"
+# dbpassword    ="R3alt1x2021*"
+
+# # # # # Produccion San Luis
+
+# dbhost = "san-luis.cu53rtgfdn3f.us-east-1.rds.amazonaws.com"
+# database = "real_multiproposito_sanluis"
+# dbuser = "postgres"
+# dbpassword = "R3alt1x2021*"
+
+# # # # # #DESARROLLO
+
+# dbhost = "10.0.12.201"
+# database = "real_multiproposito_des"
+# dbuser = "postgres"
+# dbpassword = "grupotx2018"
+
+
+# # # # # Produccion Barranca
+
+# dbhost = ""
+# database = ""
+# dbuser = ""
+# dbpassword = "*"
