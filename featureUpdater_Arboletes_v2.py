@@ -1047,20 +1047,24 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     else None
                 )
                  
-                actpuntaje = i["attributes"]["act_puntaje_noconvencional"]
-                # match anexotipo_id:
-                #     case [7,20,11,15,35,42,50,59,64,62,76]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case _:
-                #         actpuntaje = i["attributes"]["act_puntaje_noconvencional"]
+                if anexotipo_id:
+                    match anexotipo_id -1:
+                        case 7|11|15|35|42|50|59|64|72|76:
+                            actpuntaje = 20
+                        case 3|6|10|14|21|25|28|31|34|38|41|45|49|55|58|62|68|71|75 :
+                            actpuntaje = 40
+                        case 2|5|9|13|17|19|23|27|30|33|37|40|44|48|53|57|61|66|67|70|74:
+                            actpuntaje = 60
+                        case 1|4|8|12|16|18|22|26|29|32|36|39|43|47|52|56|60|63|65|69|73:
+                            actpuntaje = 80
+                        case 0:
+                            actpuntaje = 90
+                        case 51:
+                            actpuntaje = 10
+                        case 20|24|54:
+                            actpuntaje = 50
+                        case _:
+                            actpuntaje = i["attributes"]["act_tipo_anexo"]
 
                 # Tipología Convencional
                 tipologiatipo_id = (
