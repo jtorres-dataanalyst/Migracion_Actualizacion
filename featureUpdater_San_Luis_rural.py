@@ -882,8 +882,8 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     else 1
                 )
                 actunidadconsttipoid = (
-                    i["attributes"]["act_tipo_unidad_construccion"] + 1
-                    if i["attributes"]["act_tipo_unidad_construccion"] != None
+                    i["attributes"]["uso"] + 1
+                    if i["attributes"]["uso"] != None
                     else None
                 )
                 acttipoconstruccionid = (
@@ -916,8 +916,8 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     else 0
                 )
                 acttotalplantasunidad = (
-                    i["attributes"]["act_total_plantas_unidad"]
-                    if i["attributes"]["act_total_plantas_unidad"] != None
+                    i["attributes"]["no_pisos"]
+                    if i["attributes"]["no_pisos"] != None
                     else 0
                 )
                 acttotallocales = (
@@ -972,9 +972,9 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                 )
                 ### aca hay algo extrañooo, se llama tipo unidad como uso.
                 usoid = (
-                    i["attributes"]["act_tipo_unidad_construccion"]
-                    if i["attributes"]["act_tipo_unidad_construccion"] != None
-                    and i["attributes"]["act_tipo_unidad_construccion"] != "null"
+                    i["attributes"]["uso"]
+                    if i["attributes"]["uso"] != None
+                    and i["attributes"]["uso"] != "null"
                     else 0
                 )
                 actunidadcontruccionipmod = (
@@ -1013,7 +1013,26 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     if i["attributes"]["act_tipo_anexo"]
                     else None
                 )
-                actpuntaje = i["attributes"]["act_puntaje_noconvencional"]
+                # actpuntaje = i["attributes"]["act_puntaje_noconvencional"]
+                if anexotipo_id:
+                    match anexotipo_id -1:
+                        case 7|11|15|35|42|50|59|64|72|76:
+                            actpuntaje = 20
+                        case 3|6|10|14|21|25|28|31|34|38|41|45|49|55|58|62|68|71|75 :
+                            actpuntaje = 40
+                        case 2|5|9|13|17|19|23|27|30|33|37|40|44|48|53|57|61|66|67|70|74:
+                            actpuntaje = 60
+                        case 1|4|8|12|16|18|22|26|29|32|36|39|43|47|52|56|60|63|65|69|73:
+                            actpuntaje = 80
+                        case 0:
+                            actpuntaje = 90
+                        case 51:
+                            actpuntaje = 10
+                        case 20|24|54:
+                            actpuntaje = 50
+                        case _:
+                            actpuntaje = i["attributes"]["act_tipo_anexo"]
+                    # print(i["attributes"]["act_tipo_anexo"],anexotipo_id,actpuntaje)
                 # Tipología Convencional
                 tipologiatipo_id = (
                     i["attributes"]["act_tipo_tipologia"]
@@ -1025,7 +1044,7 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                     if i["attributes"]["act_otro_tipo"]
                     else "No registra"
                 )
-                # califConvercional
+                # califConvencional
                 #   CLASES
                 # estructura
                 estructura_estadoconservacion_id = (
@@ -1206,7 +1225,7 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
 
                 actconstruccionid = register[0]
 
-                UnidasdInsert = "INSERT INTO public.act_unidadconstruccion (actconstruccionid,actplantaubicacion,\
+                UnidadInsert = "INSERT INTO public.act_unidadconstruccion (actconstruccionid,actplantaubicacion,\
                     actareaconstruida,actareadigitalconstruida,actareaprivadacontruidaph,actaltura,acttipodominioid,\
                     acttipoconstruccionid,actunidadconsttipoid,actplantatipoid,acttotalhabitaciones,acttotalbanos,\
                     acttotallocales,acttotalplantasunidad,actanioconstruccion,actavaluounidadconstruccion,\
@@ -1254,13 +1273,13 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                 )
 
                 try:
-                    cur.execute(UnidasdInsert)
+                    cur.execute(UnidadInsert)
                     iuc += 1
                     actunidadcontruccionid = cur.fetchone()[0]
                 except Exception as e:
                     print(
                         "error en insert a UnidadConstruccion, con la sentencia: {}".format(
-                            UnidasdInsert
+                            UnidadInsert
                         ), 
                         e
                     )
@@ -1330,7 +1349,7 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                         updateUsoUnidad(usoIndustrial)
 
                 # N O    C O N V E N C I O N A L
-                if usoid == 4 and anexotipo_id and actpuntaje:
+                if usoid == 4 and anexotipo_id:
 
                     # CALIFICACION NO CONVERNCIONAL 1
                     noConvencioalInsert = "INSERT INTO public.act_califnoconvencion (actunidadcontruccionid,\
@@ -1362,11 +1381,11 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                 # C  O N V E N C I O N A L
 
                 elif (
-                    estructura_armazon_id
-                    and acabados_fachada_id
-                    and acabados_estadoconservacion_id
-                    and estructura_estadoconservacion_id
-                    and usoid != 4  # evitar que no convencionales entren en este if
+                    # estructura_armazon_id
+                    # and acabados_fachada_id
+                    # and acabados_estadoconservacion_id
+                    # and estructura_estadoconservacion_id
+                    usoid != 4  # evitar que no convencionales entren en este if
                 ):
                     if usoid == 0:
                         ACT_tipo_calificacion_id = 1
@@ -1627,7 +1646,7 @@ def updateFeaturestoDb():
     construccionFeatures = [
         item
         for item in construccionFeatures
-        if item["attributes"]["pk_construcciones"] in unidadCodigos
+        # if item["attributes"]["pk_construcciones"] in unidadCodigos
     ]
     print("construcciones con unidades", len(construccionFeatures))
     

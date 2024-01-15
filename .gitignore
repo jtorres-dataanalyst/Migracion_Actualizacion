@@ -163,3 +163,5 @@ output/
 .vscode/
 
 *.rar
+
+*.env
