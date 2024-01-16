@@ -1,0 +1,926 @@
+import csv
+from dotenv import load_dotenv
+import os
+import psycopg2
+import requests
+from datetime import datetime
+from datetime import date
+
+# this loads environment variables
+load_dotenv()
+
+# create a connection to database
+def get_db_connection():
+    try:
+        connection_params = {
+            "host": os.getenv("dbhost"),
+            "database": os.getenv("database"),
+            "user": os.getenv("dbuser"),
+            "password": os.getenv("dbpassword"),
+        }
+
+        conn = psycopg2.connect(**connection_params)
+        conn.autocommit = True
+        print(f"Connected to database on host: {os.getenv('dbhost')}")
+    except Exception as e:
+        print(f"Error connecting to the database: {e}")
+        conn = None  # Assign None if connection fails
+
+    return conn
+
+# generate neccesary token to query layers in portal
+def generate_token(url):
+    payload = {
+        "username": os.getenv("portalUsername"),
+        "password": os.getenv("portalpassword"),
+        "client": "referer",
+        "referer": url,
+        "expiration": 60,
+        "f": "json",
+    }
+
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+
+    try:
+        response = requests.post(os.getenv("tokenUrl"), data=payload, headers=headers)
+        response.raise_for_status()
+        token = response.json()["token"]
+        return token
+    except requests.exceptions.RequestException as e:
+        print(f"Error generating token: {e}")
+        return None
+
+# get features from arcgis portal  as a list
+def get_features_from_portal(query_url, token, where="1=1"):
+    feature_query_payload = {
+        "where": where,
+        # "geometryType": "esriGeometryEnvelope",
+        "outFields": "*",
+        # "outSR": '{"wkid": 4326, "latestWkid": 4326}',
+        "returnGeometry": True,
+        "f": "json",
+        "token": token,
+    }
+
+    try:
+        response = requests.get(query_url, params=feature_query_payload)
+        response.raise_for_status()
+        features = response.json().get("features", [])
+        return features
+    except requests.exceptions.RequestException as e:
+        print(f"Error retrieving features from the portal: {e}")
+        return []
+
+# funtion to clear all tables  and restart sequences from database
+def clean_tables(cursor):
+    tables_to_clear = [
+        "act_tipologiaconstruccion",
+        "act_linderos",
+        "act_objetoconstruccion",
+        "act_grupocalificacion",
+        "act_califconvencional",
+        "act_califnoconvencion",
+        "act_unidadconstruccion",
+        "act_construccion",
+        "act_terreno",
+        "act_ofertasmerinm",
+        "act_contactovisita",
+        "act_datoslevantamiento",
+    ]
+
+    for table in tables_to_clear:
+        cursor.execute(f"DELETE FROM {table};")
+
+    sequences_to_restart = [
+        "actterrenoid",
+        "actconstruccionid",
+        "actunidadcontruccionid",
+        "actdatoslevantamientoid",
+        "actofertasid",
+        "actlinderoid",
+        "actcontactovisitaid",
+    ]
+
+    for sequence in sequences_to_restart:
+        cursor.execute(f"ALTER SEQUENCE {sequence} RESTART WITH 1;")
+
+    print("Tables cleared successfully, sequences restarted")
+
+# function to insrt terrains and its corresponding constructions
+def terrain_construction_transaction(terrain_features, construction_features, cursor):
+    inserted_terrains = 0
+    inserted_constructions = 0
+
+    def get_attribute(attribute_name, default):
+            return (
+                terrain["attributes"][attribute_name]
+                if terrain["attributes"][attribute_name] is not None
+                else default
+            )
+
+    for terrain in terrain_features:
+        npn = terrain["attributes"]["npn_"]
+        actareaterreno = terrain["attributes"].get("act_area_r", 0) or 0
+        actareadigitalterreno = terrain["attributes"].get("SHAPE__Area", 0) or 0
+        acttipoviaid = terrain["attributes"].get("calse_via", 2) or 2
+        actestadoviaid = terrain["attributes"].get("estado_vias", 1) or 1
+        actinfluenciaviaid = terrain["attributes"].get("influencia_via", 1) or 1
+        acttopografiaid = terrain["attributes"].get("codificacion", 1) or 1
+        actdestinacionid = terrain["attributes"].get("act_destinaciones", 1) or 1
+        actterrenoipmod = "0.0.0.00"
+        actterrenofechmod = datetime.now()
+        actterrenousumod = "usuario"
+        actterrenoipcre = "0.0.0.00"
+        actterrenofechcre = datetime.now()
+        actterrenousucre = "usuario"
+
+        lindNorte = get_attribute("act_lindnorte", 'No Registra')
+        lindSur = get_attribute("act_lindsur", 'No Registra')
+        lindOriente = get_attribute("act_lindoriente", 'No Registra')
+        lindOccidente = get_attribute("act_lindoccidente", 'No Registra')
+        linderos = [lindNorte, lindSur, lindOriente, lindOccidente]
+        
+        acttienearearegistra = terrain["attributes"]["tiene_area_registral"] == 1 
+        actarearegistral = terrain["attributes"].get("act_area_r", 0) or 0
+        actproccatastralregistralid = 1 if terrain["attributes"]["procedimiento"] == "Actualizacion" else 8
+        actobservaciones = terrain["attributes"].get("act_observ", "No registra") or "No registra"
+        actfechavisitapredial = (
+            datetime.fromtimestamp(terrain["attributes"]["act_fecha_"] / 1000)
+            if terrain["attributes"]["act_fecha_"] is not None
+            else datetime.now()
+        )
+        tipoidentificacion_id = (
+            int(terrain["attributes"]["tipo_documento"])
+            if (
+                terrain["attributes"]["tipo_documento"] is not None
+                and 0 < int(terrain["attributes"]["tipo_documento"]) < 8
+            )
+            else 1
+        )
+        actnumdocreconocedor = get_attribute("numero_documento", 'No Registra')
+        actprimernomreconocedor = get_attribute("primer_nombre_reconocedor", 'No Registra')
+        actsegnomreconocedor = get_attribute("segundo_nombre_reconocedor", 'No Registra')
+        actprimerapellrecon = get_attribute("primer_apellido_reconocedor", 'No Registra')
+        actsegapellrecon = get_attribute("segundo_apellido_reconocedor", 'No Registra')
+        actotroresultadovisita = get_attribute("act_otro_r", 'No Registra')
+        actdomicilionotificaciones = get_attribute("act_domici", 'No Registra')
+        actprimernombre = get_attribute("primer_nombre", 'No Registra')
+        actsegundonombre = get_attribute("segundo_nombre", 'No Registra')
+        actprimerapellido = get_attribute("primer_apellido", 'No Registra')
+        actsegundoapellido = get_attribute("segundo_apellido", 'No Registra')
+        actcorreoelectronico = get_attribute("act_correo", 'No Registra')
+        actcelular = get_attribute("act_celula", 'No Registra')
+        actnumerodocumento = get_attribute("act_num_do", 'No Registra')
+        actsuscribeactacolin = terrain["attributes"]["suscribe_acta_de_colindancia"] == 1
+        actdespojoabandono = terrain["attributes"]["suscribe_acta_de_colindancia"] == "Si"
+        actresultadovisitaid = (
+            terrain["attributes"]["resultado_visita"] + 1
+            if terrain["attributes"].get("resultado_visita") is not None
+            and terrain["attributes"]["resultado_visita"] == 0
+            else 8
+        )
+        actestratoid = (
+            terrain["attributes"]["estrato"] + 1
+            if terrain["attributes"].get("estrato") is not None
+            and terrain["attributes"]["estrato"] < 7
+            else 7
+        )
+        actotroestrato = terrain["attributes"].get("otro_estrato_", 0)
+        actrelacionpredioid = (
+            terrain["attributes"]["act_relacion_predio_id"]
+            if (
+                terrain["attributes"].get("act_relacion_predio_id") is not None
+                and terrain["attributes"]["act_relacion_predio_id"] != 0
+            )
+            else 1
+        )
+        actautorizanotificaciones = terrain["attributes"]["autoriza_notificaciones"] == 1
+        actterrenogeo = terrain["geometry"]["rings"]
+
+        geometry = "MULTIPOLYGON((" + ",".join(
+            "(" + ",".join(f"{coordinates[0]} {coordinates[1]}" for coordinates in rings) + ")" for rings in actterrenogeo
+        ) + "))"
+        
+        select_act_predio = f"SELECT actpredioid, actpredionumpred FROM public.act_predio WHERE actpredionumpred = '{npn}' and actpredioestado = 'S';"
+        cursor.execute(select_act_predio)
+        predioid = cursor.fetchone()[0]
+
+        insert_terrain = f"""
+            INSERT INTO public.act_terreno (
+                actpredioid, actareaterreno, actareadigitalterreno, actavaluoterreno,
+                actmanzanaveredacod, actnumeropredial, actley56, acttipoviaid, actestadoviaid,
+                actinfluenciaviaid, acttopografiaid, actdestinacionid, actterrenoipmod,
+                actterrenofechmod, actterrenousumod, actterrenoipcre, actterrenofechcre,
+                actterrenousucre, actterrenodig, actterrenoobsrec, actterrenoestrec,
+                actterrenoobsestdig, actterrenoestdig, actterrenogeo, actterrenogeoproj
+            )
+            VALUES (
+                {predioid}, {actareaterreno}, {actareadigitalterreno}, 0,
+                {npn[14:17]}, '{npn}', False, {acttipoviaid}, {actestadoviaid},
+                {actinfluenciaviaid}, {acttopografiaid}, {actdestinacionid},
+                '{actterrenoipmod}', '{actterrenofechmod}', '{actterrenousumod}',
+                '{actterrenoipcre}', '{actterrenofechcre}', '{actterrenousucre}',
+                False, '{actobservaciones}', 'f', 'sin observaciones', 'f',
+                '{geometry}',
+                ST_Transform(ST_GeomFromText('{geometry}', 4326), 9377)
+            )
+            RETURNING actterrenoid;
+        """
+
+        # Refactored code for linderos
+        actpuntocardinalid = 1
+        for index, lindero in enumerate(linderos):
+            actpuntocardinalid = index + 1
+
+            insert_linderos = f"""
+                INSERT INTO public.act_linderos (
+                    actpredioid, actpuntocardinalid, actlinderodes, actlinderoipmod,
+                    actlinderofechmod, actlinderousumod, actlinderoactpredioipcre,
+                    actlinderofechcre, actlinderousucre
+                )
+                VALUES (
+                    {predioid}, {actpuntocardinalid}, '{lindero[:200]}', '{actterrenoipmod}',
+                    '{actterrenofechmod}', '{actterrenousumod}', '{actterrenousucre}',
+                    '{actterrenofechcre}', '{actterrenousucre}'
+                );
+            """
+
+            try:
+                cursor.execute(insert_linderos)
+            except Exception as e:
+                print(f"Error in the insert statement: {insert_linderos}", e)
+
+        try:
+            cursor.execute(insert_terrain)
+            inserted_terrains += 1
+        except Exception as e:
+            print(
+                f"Error in the insert statement: {insert_terrain}",e)
+
+        insert_datos_levantamiento = f"""
+            INSERT INTO public.act_datoslevantamiento (
+                actpredioid, acttienearearegistra, actarearegistral, actproccatastralregistralid,
+                actobservaciones, actfechavisitapredial, tipoidentificacion_id,
+                actnumdocreconocedor, actprimernomreconocedor, actsegnomreconocedor,
+                actprimerapellrecon, actsegapellrecon, actresultadovisitaid,
+                actotroresultadovisita, actsuscribeactacolin, actdespojoabandono, actestratoid,
+                actotroestrato, act_datoslevantamientoipmod, act_datoslevantamientofechmod,
+                act_datoslevantamientousumod, act_datoslevantamientoipcre,
+                act_datoslevantamientofechcre, act_datoslevantamientousucre
+            )
+            VALUES (
+                {predioid}, {acttienearearegistra}, {actarearegistral}, {actproccatastralregistralid},
+                '{actobservaciones}', '{actfechavisitapredial}', {tipoidentificacion_id},
+                '{actnumdocreconocedor}', '{actprimernomreconocedor}', '{actsegnomreconocedor}',
+                '{actprimerapellrecon}', '{actsegapellrecon}', {actresultadovisitaid},
+                '{actotroresultadovisita}', {actsuscribeactacolin}, {actdespojoabandono}, {actestratoid},
+                {actotroestrato}, '{actterrenoipmod}', '{actterrenofechmod}', '{actterrenousumod}',
+                '{actterrenoipcre}', '{actterrenofechcre}', '{actterrenousucre}'
+            )
+            RETURNING actdatoslevantamientoid;
+        """
+
+        try:
+            cursor.execute(insert_datos_levantamiento)
+            actdatoslevantamientoid = cursor.fetchone()[0]
+        except Exception as e:
+            print(f"Error in the insert statement: {insert_datos_levantamiento}", e)
+
+        insert_contacto_visita = f"""
+            INSERT INTO public.act_contactovisita (
+                actautorizanotificaciones, actcorreoelectronico, actcelular,
+                actdomicilionotificaciones, actrelacionpredioid, actsegundoapellido,
+                actprimerapellido, actsegundonombre, actprimernombre, actnumerodocumento,
+                actdatoslevantamientoid, actcontactovisitaipmod, actcontactovisitafechmod,
+                actcontactovisitausumod, actcontactovisitaipcre, actcontactovisitafechcre,
+                actcontactovisitausucre, acttipoidentificacion_id
+            )
+            VALUES (
+                {actautorizanotificaciones}, '{actcorreoelectronico}', '{actcelular}',
+                '{actdomicilionotificaciones}', {actrelacionpredioid}, '{actsegundoapellido}',
+                '{actprimerapellido}', '{actsegundonombre}', '{actprimernombre}',
+                '{actnumerodocumento}', {actdatoslevantamientoid}, '{actterrenoipmod}',
+                '{actterrenofechmod}', '{actterrenousumod}', '{actterrenoipcre}',
+                '{actterrenofechcre}', '{actterrenousucre}', {tipoidentificacion_id}
+            );
+        """
+
+        try:
+            cursor.execute(insert_contacto_visita)
+        except Exception as e:
+            print(f"Error in the insert statement: {insert_contacto_visita}", e)
+
+        # this function filter constructions based on npn in terrain
+        constructions_in_terrain = get_construcciones_by_npn(npn, construction_features)
+
+        for construction in constructions_in_terrain:
+
+            actnumeropisos = get_attribute("act_numero_pisos", 1)
+            actnumerosotanos = get_attribute("act_numero_sotanos", 0)
+            actnumeromezani = get_attribute("act_numero_mezani", 0)
+            actnumerosemisotanos = get_attribute("act_numero_semisotanos", 0)
+            actanoconstruccion = get_attribute("act_anio_construccion", 0)
+            actavaluoconstruccion = get_attribute("act_avaluo_construccion", 0)
+            actareaplanoconstruccion = get_attribute("act_area_plano_construccion", 0)
+            actconaltura = get_attribute("act_altura", 0)
+            actconobservaciones = get_attribute("act_altura", 'Sin observaciones')
+            actareadigitalconstruccion = get_attribute("SHAPE__Area", 0) 
+            act_pkconstruccion = get_attribute("pk_constru", 0)
+
+            actconstruccionipmod = "0.0.0.00"
+            actconstruccionfechmod = datetime.now()
+            actconstruccionusumod = "usuario"
+            actconstruccionipcre = "0.0.0.00"
+            actconstruccionfechcre = datetime.now()
+            actconstruccionusucre = "usuario"
+
+            actnumeroconstruccion = get_attribute("no_construccion", 0) 
+   
+            actconstgeo = construction["geometry"]["rings"]
+            geometry_construction = "MULTIPOLYGON((" + ",".join(
+                "(" + ",".join(f"{ri[0]} {ri[1]}" for ri in ir) + ")" for ir in actconstgeo
+            ) + "))"
+
+            insert_construccion = f"""
+                INSERT INTO public.act_construccion (
+                    actpredioid, actidentificador, actnumeropisos, actnumerosotanos,
+                    actnumeromezani, actnumerosemisotanos, actanoconstruccion,
+                    actavaluoconstruccion, actareaplanoconstruccion,
+                    actareadigitalconstruccion, actconaltura, actconobservaciones,
+                    actusuacrea, actconstruccionipmod, actconstruccionfechmod,
+                    actconstruccionusumod, actconstruccionipcre, actconstruccionfechcre,
+                    actconstruccionusucre, act_pkconstruccion,
+                    actconstruccionestdig, actconstrucciondig,
+                    actconstruccionobsrec, actconstruccionestrec,
+                    actconstruccionobsestdig, actconstrucciongeo,
+                    actconstrucciongeoproj, actnumeroconstruccion
+                )
+                VALUES (
+                    {predioid}, null, {actnumeropisos}, {actnumerosotanos},
+                    {actnumeromezani}, {actnumerosemisotanos}, {actanoconstruccion},
+                    {actavaluoconstruccion}, {actareaplanoconstruccion},
+                    {actareadigitalconstruccion}, {actconaltura}, '{actconobservaciones[:99]}',
+                    0, '{actconstruccionusucre}', '{actconstruccionipmod}',
+                    '{actconstruccionfechmod}', '{actconstruccionusumod}',
+                    '{actconstruccionipcre}', '{actconstruccionfechcre}',
+                    '{actconstruccionusucre}', {act_pkconstruccion},
+                    'L', False, 'Sin Observaciones', 'F', 'Sin Observaciones',
+                    '{geometry_construction}',
+                    ST_Transform(ST_GeomFromText('{geometry_construction}', 4326), 9377),
+                    {actnumeroconstruccion}
+                )
+                RETURNING act_pkconstruccion, actpredioid;
+            """
+
+            try:
+                cursor.execute(insert_construccion)
+                inserted_constructions += 1
+            except Exception as e:
+                print(f"Error in the insert statement: {insert_construccion}", e)
+
+    print(f"terreno inserts: {inserted_terrains}")
+    print(f"construcciones insert :{inserted_constructions}")
+
+# function to insert units and its corresponding scores
+def unit_score_transaction(unit_features, cur):
+    inserted_units = 0
+    phcount = 0
+    skipped_units = 0
+
+    def get_attribute(attribute_name, default):
+            return (
+                unit["attributes"][attribute_name]
+                if unit["attributes"][attribute_name] is not None
+                else default
+            )
+    
+    for unit in unit_features:
+        pk_construction = unit["attributes"]["pk_construcciones"]
+
+        if pk_construction:
+            select_pkc = f"SELECT actconstruccionid, act_pkconstruccion, actpredioid FROM public.act_construccion WHERE act_pkconstruccion = '{pk_construction}';"
+            cur.execute(select_pkc)
+
+            contruction_was_inserted = cur.fetchone()
+
+            if contruction_was_inserted:
+                act_predioid = contruction_was_inserted[2]
+
+                es_ph = int(unit["attributes"]["npn_"][21]) == 9
+
+                if es_ph:
+
+                    select_predio_id_ph = f"SELECT actpredioid FROM act_predio WHERE actpredionumpred = '{unit['attributes']['npn']}';"
+
+                    cur.execute(select_predio_id_ph)
+                    predio_id_existe = cur.fetchone()
+
+                    if predio_id_existe:
+                        phcount += 1
+                        act_predioid = predio_id_existe[0]
+                    else:
+                        print("no se encontro el predio id del ph: ", unit["attributes"]["npn"])
+                        continue
+
+
+                actplantatipoid = get_attribute("act_tipo_planta", 1)
+                actunidadconsttipoid = get_attribute("act_tipo_unidad_construccion", 0) + 1
+                acttipoconstruccionid = 2 if get_attribute("act_tipo_construccion", 0) == 1 else 1
+                actgasdomiciliario = get_attribute("act_gas", 0) == 1
+                acttelefono = get_attribute("act_telefono", 0) == 1
+                actenergiaelectrica = get_attribute("act_energia", 0) == 1
+                actalcantarillado = get_attribute("act_alcantarillado", 0) == 1
+                actacueducto = get_attribute("act_alcantarillado", 0) == 1
+                actuniconsobservaciones = get_attribute("act_observaciones", 0)
+                actareaprivadaconstruida = get_attribute("act_area_privada", 0)
+                actanioconstruccion = get_attribute("act_anio_construccion", 0)
+                acttotalplantasunidad = get_attribute("act_total_plantas_unidad", 0)
+                acttotallocales = get_attribute("act_total_locales", 0)
+                acttotalbanos = get_attribute("act_total_banos", 0)
+                acttotalhabitaciones = get_attribute("act_total_habitaciones", 0)
+                acttipodominioid = 2 if unit["attributes"]["act_tipo_de_dominio"] == 1 else 1
+                actaltura = get_attribute("act_altura", 0)
+                actareaprivadacontruidaph = get_attribute("act_area_privada_cons", 0)
+                actareadigitalconstruida =  get_attribute("SHAPE__Area", 0)
+                actareaconstruida =  get_attribute("act_area_construida", 0)
+                actplantaubicacion =  get_attribute("act_planta_ubicacion", 0)
+                actavaluounidadconstruccion =  get_attribute("act_avaluo_unidad", 0)
+                ### aca hay algo extrañooo, se llama tipo unidad como uso.
+                usoid = get_attribute("act_tipo_unidad_construccion", 0)
+                actunidadcontruccionipmod = "0.0.0.00"
+                actunidadcontruccionipcre = "0.0.0.00"
+                actunidadcontruccionusumod = "usuario"
+                actunidadcontruccionusucre = "usuario"
+                actunidadcontruccionfechedit = datetime.now()
+                actunidadcontruccionfechcrea = datetime.now()
+                
+                # # # # # # # # # # # # # # # # # # # # # # #            C A L I F I C A C I O N E S                 # # # # # # # # # # # # # # # # # # # # # # # #
+
+                # No convencional
+                anexotipo_id = get_attribute("act_tipo_anexo", None)
+
+                if anexotipo_id is not None:
+                    match anexotipo_id:
+                        case 7 | 11 | 15 | 35 | 42 | 50 | 59 | 64 | 72 | 76:
+                            actpuntaje = 20
+                        case 3 | 6 | 10 | 14 | 21 | 25 | 28 | 31 | 34 | 38 | 41 | 45 | 49 | 55 | 58 | 62 | 68 | 71 | 75:
+                            actpuntaje = 40
+                        case 2 | 5 | 9 | 13 | 17 | 19 | 23 | 27 | 30 | 33 | 37 | 40 | 44 | 48 | 53 | 57 | 61 | 66 | 67 | 70 | 74:
+                            actpuntaje = 60
+                        case 1 | 4 | 8 | 12 | 16 | 18 | 22 | 26 | 29 | 32 | 36 | 39 | 43 | 47 | 52 | 56 | 60 | 63 | 65 | 69 | 73:
+                            actpuntaje = 80
+                        case 0:
+                            actpuntaje = 90
+                        case 51:
+                            actpuntaje = 10
+                        case 20 | 24 | 54:
+                            actpuntaje = 50
+                        case _:
+                            actpuntaje = anexotipo_id
+                    # add 1 to anexotipoid so it matches what we have in postgres database
+                    anexotipo_id += 1
+
+                # Tipología Convencional
+                tipologiatipo_id = get_attribute("act_tipo_tipologia", 25)
+                actotrotipologia = get_attribute("act_otro_tipo", 'No registra')
+
+                # Convencional
+
+                estructura_estadoconservacion_id = (
+                    ((unit["attributes"]["estructura_grupocalif4"]) - 15)
+                    if unit["attributes"]["estructura_grupocalif4"] is not None
+                    else None
+                )
+                estructura_cubierta_id = get_attribute("estructura_grupocalif3", None) 
+                estructura_muros_id = get_attribute("estructura_grupocalif2", None)
+                estructura_armazon_id = get_attribute("estructura_grupocalif", None)
+                estructura = [estructura_armazon_id, estructura_muros_id, estructura_cubierta_id]
+
+                # acabados
+                acabados_estadoconservacion_id = (
+                    unit["attributes"].get("acabados_grupocalif3", None) - 15
+                    if unit["attributes"].get("acabados_grupocalif3") is not None
+                    else None
+                )
+                acabados_pisos_id = (
+                    unit["attributes"].get("acabados_grupocalif2", None) - 4
+                    if unit["attributes"].get("acabados_grupocalif2") is not None
+                    else None
+                )
+                acabados_curbimientoMuros_id = (
+                    unit["attributes"].get("acabados_grupocalif1", None) - 4
+                    if unit["attributes"].get("acabados_grupocalif1") is not None
+                    else None
+                )
+                acabados_fachada_id = (
+                    unit["attributes"].get("acabados_grupocalif0", None) - 4
+                    if unit["attributes"].get("acabados_grupocalif0") is not None
+                    else None
+                )
+                acabados = [acabados_fachada_id, acabados_curbimientoMuros_id, acabados_pisos_id]
+
+                # baños
+                bano_estadoConservacion_id = (
+                    unit["attributes"].get("bano_grupocalif3", None) - 15
+                    if unit["attributes"].get("bano_grupocalif3") is not None
+                    else None
+                )
+                bano_mobiliario_id = (
+                    unit["attributes"].get("bano_grupocalif2", None) - 4
+                    if unit["attributes"].get("bano_grupocalif2") is not None
+                    else None
+                )
+                bano_enchapes_id = (
+                    unit["attributes"].get("bano_grupocalif1", None) - 4
+                    if unit["attributes"].get("bano_grupocalif1") is not None
+                    else None
+                )
+                bano_tamaño_id = (
+                    unit["attributes"].get("bano_grupocalif0", None) - 4
+                    if unit["attributes"].get("bano_grupocalif0") is not None
+                    else None
+                )
+                banos = [bano_tamaño_id, bano_enchapes_id, bano_mobiliario_id]
+
+                # cocinas
+                cocina_estadoConservacion_id = (
+                    unit["attributes"].get("cocina_grupocalif3", None) - 15
+                    if unit["attributes"].get("cocina_grupocalif3") is not None
+                    else None
+                )
+                cocina_mobiliario_id = (
+                    unit["attributes"].get("cocina_grupocalif2", None) - 4
+                    if unit["attributes"].get("cocina_grupocalif2") is not None
+                    else None
+                )
+                cocina_enchapes_id = (
+                    unit["attributes"].get("cocina_grupocalif1", None) - 4
+                    if unit["attributes"].get("cocina_grupocalif1") is not None
+                    else None
+                )
+                cocina_tamaño_id = (
+                    unit["attributes"].get("cocina_grupocalif0", None) - 4
+                    if unit["attributes"].get("cocina_grupocalif0") is not None
+                    else None
+                )
+                cocinas = [cocina_tamaño_id, cocina_enchapes_id, cocina_mobiliario_id]
+
+                 # Usos
+                usoResidencial = unit["attributes"].get("act_uso_construccin_residencial")
+                usoComercial = unit["attributes"].get("act_uso_construccion_comercial")
+                usoAnexo = unit["attributes"].get("act_uso_construccion_anexo")
+                usoIndustrial = unit["attributes"].get("act_uso_construccion_industrial")
+                usoInstitucional = unit["attributes"].get("act_uso_cons_institucional")
+
+                actnumerounidadcons = (
+                    unit["attributes"].get("no_construccion", 0)
+                    if unit["attributes"].get("no_construccion") is not None
+                    else 0
+                )
+
+                if usoResidencial is not None:
+                    tipo = "res"
+                elif usoComercial is not None or usoIndustrial is not None or usoInstitucional is not None:
+                    tipo = "com"
+                else:
+                    tipo = "res"
+
+                # Geometria
+                actunidadgeo = unit["geometry"]["rings"]
+
+                unit_geometry = "MULTIPOLYGON((" + ",".join(
+                    [
+                        "(" + ",".join([f"{coordinates[0]} {coordinates[1]}" for coordinates in rings]) + ")"
+                        for rings in actunidadgeo
+                    ]
+                ) + "))"
+
+                actconstruccionid = contruction_was_inserted[0]
+
+                unidadInsert = f"""
+                    INSERT INTO public.act_unidadconstruccion (
+                        actconstruccionid,actplantaubicacion,actareaconstruida,actareadigitalconstruida,
+                        actareaprivadacontruidaph,actaltura,acttipodominioid,acttipoconstruccionid,
+                        actunidadconsttipoid,actplantatipoid,acttotalhabitaciones,acttotalbanos,
+                        acttotallocales,acttotalplantasunidad,actanioconstruccion,actavaluounidadconstruccion,
+                        actareaprivadaconstruida,actuniconsobservaciones,actacueducto,actalcantarillado,
+                        actenergiaelectrica,acttelefono,actgasdomiciliario,usoid,actunidadcontruccionipmod,
+                        actunidadcontruccionusumod,actunidadcontruccionipcre,actunidadcontruccionfechcre,
+                        actunidadcontruccionusucre,actunidadcontruccionfechmod,act_predioid,actunidadconstruccionestrec,
+                        actunidadconstruccionestdig,actunidadconstruccionobsrec,actunidadconstrucciondig,
+                        actunidadconstruccionobsestdig,actunidadconsgeo, actunidadconsgeoproj, actnumerounidadcons
+                    )
+                    VALUES (
+                        {actconstruccionid},{actplantaubicacion},{actareaconstruida},{actareadigitalconstruida},
+                        {actareaprivadacontruidaph},{actaltura},{acttipodominioid},{acttipoconstruccionid},
+                        {actunidadconsttipoid},{actplantatipoid},{acttotalhabitaciones},{acttotalbanos},
+                        {acttotallocales},{acttotalplantasunidad},{actanioconstruccion},{actavaluounidadconstruccion},
+                        {actareaprivadaconstruida},'{actuniconsobservaciones}',{actacueducto},{actalcantarillado},
+                        {actenergiaelectrica},{acttelefono},{actgasdomiciliario},{usoid},'{actunidadcontruccionipmod}',
+                        '{actunidadcontruccionusumod}','{actunidadcontruccionipcre}','{actunidadcontruccionfechedit}',
+                        '{actunidadcontruccionusucre}','{actunidadcontruccionfechedit}',{act_predioid},{unit_geometry},
+                        {unit_geometry},{actnumerounidadcons}
+                    )
+                    RETURNING actunidadcontruccionid;
+                """
+
+                try:
+                    cur.execute(unidadInsert)
+                    inserted_units += 1
+                    actunidadcontruccionid = cur.fetchone()[0]
+                except Exception as e:
+                    print(f"Error in the insert statement: {unidadInsert}", e)
+
+
+                tipologia = f"""
+                    INSERT INTO public.act_tipologiaconstruccion (
+                        actunidadcontruccionid, tipologiatipo_id, actotrotipologia,
+                        acttipologiaconstruccionipmod, acttipologiaconstruccionfechmod,
+                        acttipologiaconstruccionusumod, acttipologiaconstruccionipcre,
+                        acttipologiaconstruccionfechcre, acttipologiaconstruccionusucre
+                    )
+                    VALUES (
+                        {actunidadcontruccionid}, {tipologiatipo_id}, '{actotrotipologia}',
+                        '{actunidadcontruccionipmod}', '{actunidadcontruccionfechedit}',
+                        '{actunidadcontruccionusumod}', '{actunidadcontruccionipcre}',
+                        '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}'
+                    )
+                    RETURNING 1;
+                """
+
+                try:
+                    cur.execute(tipologia)
+                except Exception as e:
+                    print(f"Error in the insert statement: {tipologia}", e)
+
+
+                def updateUsoUnidad(uso):
+                    if uso is not None:
+                        usoSelect = f"SELECT usoid FROM public.uso WHERE usoitfcode = {uso};"
+                        cur.execute(usoSelect)
+                        response = cur.fetchone()
+                        try:
+                            usoIdCodigo = response[0]
+                            unidadUpdate = f"UPDATE public.act_unidadconstruccion SET usoid = {usoIdCodigo} WHERE actunidadcontruccionid = {actunidadcontruccionid};"
+                            try:
+                                cur.execute(unidadUpdate)
+                            except Exception as e:
+                                print(f"Registro de unidad con sentencia: {unidadUpdate} no agregado ", e)
+                        except Exception as e:
+                            print("update uso saltado", e)
+
+                # update de todos los usos
+                if acttipoconstruccionid == 2:
+                    updateUsoUnidad(usoAnexo)
+                elif acttipoconstruccionid == 1:
+                    if usoid == 0:
+                        updateUsoUnidad(usoResidencial)
+                    elif usoid == 1 or usoid == 3:
+                        if usoInstitucional:
+                            updateUsoUnidad(usoInstitucional)
+                        elif usoComercial:
+                            updateUsoUnidad(usoComercial)
+                    elif usoid == 2:
+                        updateUsoUnidad(usoIndustrial)
+
+                # N O    C O N V E N C I O N A L
+                if acttipoconstruccionid == 2 and anexotipo_id and actpuntaje:
+
+                    # CALIFICACION NO CONVERNCIONAL 
+                    noConvencionalInsert = f"""
+                        INSERT INTO public.act_califnoconvencion (
+                            actunidadcontruccionid, anexotipo_id, actpuntaje,
+                            actcalifnoconvencionaipmod, actcalifnoconvencionafechmod, actcalifnoconvencionausumod,
+                            actcalifnoconvencionaipcre, actcalifnoconvencionafechcre, actcalifnoconvencionausucre
+                            )
+                        VALUES (
+                            {actunidadcontruccionid}, {anexotipo_id}, {actpuntaje},
+                            '{actavaluounidadconstruccion}', '{datetime.now()}', '{actunidadcontruccionipmod}',
+                            '{actunidadcontruccionusucre}', '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}'
+                            );
+                    """
+
+                    try:
+                        cur.execute(noConvencionalInsert)
+                    except Exception as e:
+                        print(f"Error inserting record: {noConvencionalInsert} into table act_califnoconvencion", e)
+
+                # C  O N V E N C I O N A L
+                elif estructura_armazon_id and acabados_fachada_id and acabados_estadoconservacion_id and estructura_estadoconservacion_id and acttipoconstruccionid == 1:
+                    # print("convencional")
+                    if usoid == 0:
+                        ACT_tipo_calificacion_id = 1
+                    elif usoid == 1 or usoid == 3:
+                        ACT_tipo_calificacion_id = 3
+                    elif usoid == 2:
+                        ACT_tipo_calificacion_id = 2
+
+                    califConvencional = f"""
+                        INSERT INTO public.act_califconvencional (
+                            calificartipo_id, acttotalcalificacion, actunidadcontruccionid,
+                            actcalifconvencionaipmod, actcalifconvencionafechmod, actcalifconvencionausumod,
+                            actcalifconvencionaipcre, actcalifconvencionafechcre, actcalifconvencionausucre
+                            )
+                        VALUES (
+                            {ACT_tipo_calificacion_id}, 0, {actunidadcontruccionid},
+                            '{actunidadcontruccionipmod}', '{datetime.now()}', '{actunidadcontruccionusumod}',
+                            '{actunidadcontruccionusucre}', '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}'
+                                )
+                        RETURNING actcalifconvencionalid;
+                    """
+                    try:
+                        cur.execute(califConvencional)
+                        actcalifconvencionalid = cur.fetchone()[0]
+                    except Exception as e:
+                        print(f"Error inserting record: {califConvencional} into table act_califconvencional", e)
+
+                    # this function inserts on tables grupocalificacion and objeto construccion and calculates puntajes
+                    def calculate_score(objects_array, code, estado_conservacion, esBanoOCocina=False):
+                        if estado_conservacion is not None and estado_conservacion < 0:
+                            return
+
+                        puntajeCount = 0
+                        puntajeTotalizado = 0
+
+                        if objects_array and code and estado_conservacion:
+                            grupoCalificacion = f"""
+                                INSERT INTO public.act_grupocalificacion (
+                                    actcalifconvencionalid, clasecaliftipo_id, estadoconservacion_id,
+                                    actsubtotal, actgrupocalifipmod, actgrupocaliffechmod,
+                                    actgrupocalifusumod, actgrupocalifipcre, actgrupocaliffechcre, actgrupocalifusucre
+                                    )
+                                VALUES (
+                                    {actcalifconvencionalid}, {code}, {estado_conservacion},
+                                    0, '{actunidadcontruccionipmod}', '{datetime.now()}',
+                                    '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', '{actunidadcontruccionfechcrea}',
+                                    '{actunidadcontruccionusucre}'
+                                        ) 
+                                RETURNING actgrupocalifid;
+                            """
+                            
+                            try:
+                                cur.execute(grupoCalificacion)
+                                actgrupocalifid = cur.fetchone()[0]
+                            except Exception as e:
+                                print(f"Error inserting record: {grupoCalificacion} into table act_califnoconvencion", e)
+
+                            estadoConservacionPuntaje = {
+                                1: 0,
+                                2: 2,
+                                3: 4,
+                                4: 5
+                            }.get(estado_conservacion, 0)
+
+                            for object_code in objects_array:
+                                if object_code:
+                                    search = "residencial" if tipo == "res" else "comercial" if tipo == "com" else None
+
+                                    if search is None:
+                                        continue
+
+                                    objetoConstruccionSearch = f"""
+                                        SELECT tipoobjetoconstru_puntos, tipoobjetoconstru_id 
+                                        FROM public.tipoobjetoconstru 
+                                        WHERE tipoobjetoconstru_itfcode = {object_code} 
+                                        AND tipoobjetoconstru_descripcion ILIKE '%{search}%';
+                                    """
+
+                                    cur.execute(objetoConstruccionSearch)
+                                    res = cur.fetchone()
+                                    tipoobjetoconstru_puntos = 0
+                                    tipoobjetoconstru_id = 0
+
+                                    if res:
+                                        tipoobjetoconstru_puntos, tipoobjetoconstru_id = res
+
+                                    puntajeCount += tipoobjetoconstru_puntos
+
+                                    # insert in objeto construccion
+                                    objetoConstruccionInsert = f"""
+                                        INSERT INTO public.act_objetoconstruccion (
+                                            actgrupocalifid, actppuntos, actobjetoconstruccionipmod,
+                                            actobjetoconstruccionfechmod, actobjetoconstruccionusumod, actobjetoconstruccionipcre, 
+                                            actobjetoconstruccionfechcre, actobjetoconstruccionusucre, tipoobjetoconstru_id
+                                        )
+                                        VALUES (
+                                            {actgrupocalifid}, {tipoobjetoconstru_puntos}, '{actunidadcontruccionipmod}', 
+                                            '{datetime.now()}', '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', 
+                                            '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}', {tipoobjetoconstru_id})
+                                        RETURNING actobjetoconstruccionid;
+                                    """
+
+                                    try:
+                                        cur.execute(objetoConstruccionInsert)
+                                    except Exception as e:
+                                        print(
+                                            f"Error al insertar registro: {objetoConstruccionInsert} en la tabla act_objetoconstruccion", e
+                                        )
+
+
+                                updateCalificacionSubTotal = f"""
+                                    UPDATE public.act_grupocalificacion
+                                    SET actsubtotal={puntajeCount}
+                                    WHERE actgrupocalifid={actgrupocalifid};
+                                """
+
+                                cur.execute(updateCalificacionSubTotal)
+
+                                # remover estado de conservacion si el tipo es comercial y estamos calificando baños o cocinas
+                                if tipo == "com" and esBanoOCocina:
+                                    puntajeTotalizado = puntajeCount
+                                else:
+                                    puntajeTotalizado = puntajeCount + estadoConservacionPuntaje
+
+                        return puntajeTotalizado
+
+                    estructuraTotal = calculate_score(estructura, 1, estructura_estadoconservacion_id)
+                    acabadosTotal = calculate_score(acabados, 2, acabados_estadoconservacion_id)
+                    bañosTotal = calculate_score(banos, 3, bano_estadoConservacion_id, True)
+                    cocinasTotal = calculate_score(cocinas, 4, cocina_estadoConservacion_id, True)
+
+                    totalCalificacion = cocinasTotal + bañosTotal + acabadosTotal + estructuraTotal
+                
+                    updateCalificacionTotal = f"""
+                        UPDATE public.act_califconvencional
+                        SET acttotalcalificacion={totalCalificacion}
+                        WHERE actcalifconvencionalid={actcalifconvencionalid};
+                    """
+                    cur.execute(updateCalificacionTotal)
+
+            else:
+
+                skipped_units += 1
+    print(f"unidades insertadas: {inserted_units}")
+    print(f"unidades no insertadas: {skipped_units}" )
+    print(f"unidades en ph insertadas: {phcount}")
+
+# function to get appoved predios from multicarto
+def get_predios_aprobados(cur):
+    selectPrediosAprobados = "SELECT actpredionumpred FROM act_predio WHERE actpredioestado ='S'"
+    
+    cur.execute(selectPrediosAprobados)
+    prediosAprobados = cur.fetchall()
+    return prediosAprobados
+
+# function to filter constructions based on npn os terrain
+def get_construcciones_by_npn(npn, constructions_features):
+    """the operation matches construcciones in terrenos"""
+
+    filteredConstrucciones = [
+        item for item in constructions_features if item["attributes"]["npn_"] == npn
+    ]
+
+    return filteredConstrucciones
+
+#funtion to write the log of appoved and total terrains
+def write_csv_file(data, file_path, headers):
+    with open(file_path, "w", newline="") as output_file:
+        writer = csv.writer(output_file)
+        writer.writerow(headers)
+        for item in data:
+            writer.writerow([item["attributes"][header] for header in headers])
+
+def insert_features_to_db():
+    conn = get_db_connection()
+    cur = conn.cursor()
+    prediosAprobados = [item[0] for item in get_predios_aprobados(cur)]
+
+    # clean tables from db before inserting.
+    clean_tables(cur)
+
+    terreno_url = os.getenv("featureTerrenoQueryUrl")
+    construccion_url = os.getenv("featureConstruccionQueryUrl")
+    unidad_construccion_url = os.getenv("featureUnidadConstruccionQueryUrl")
+
+    # get features from portal layers
+
+    terreno_features = get_features_from_portal(terreno_url, generate_token(terreno_url))
+    write_csv_file(terreno_features, r"output\total_terrenos.csv", ["codigo"])
+
+    print("total terrenos en fieldmaps: ", len(terreno_features))
+
+    terreno_features = [
+        item
+        for item in terreno_features
+        if item["attributes"]["npn_"] in prediosAprobados
+    ]
+
+    write_csv_file(terreno_features, r"output\terrenos_filtrado_aprobado.csv", ["codigo"])
+
+    print("predios aprobados", len(prediosAprobados))
+    print("terreno con estado aprobado", len(terreno_features))
+
+    construction_features = get_features_from_portal(
+        construccion_url, generate_token(construccion_url)
+    )
+    print("total construcciones en fieldmaps: ", len(construction_features))
+
+    unit_construccion_features = get_features_from_portal(
+        unidad_construccion_url, generate_token(unidad_construccion_url)
+    )
+    print("total unidades en fieldmaps: ", len(unit_construccion_features))
+
+    terrain_construction_transaction(terreno_features, construction_features, cur)
+    unit_score_transaction(unit_construccion_features, cur, conn)
+
+insert_features_to_db()

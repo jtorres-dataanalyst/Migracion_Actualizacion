@@ -519,7 +519,7 @@ def impactoTerrenoConstruccion(
             actinfluenciaviaid,acttopografiaid,actdestinacionid,actterrenoipmod,actterrenofechmod,\
             actterrenousumod,actterrenoipcre,actterrenofechcre,actterrenousucre,actterrenodig,\
             actterrenoobsrec,actterrenoestrec,actterrenoobsestdig,actterrenoestdig,actterrenogeo, actterrenogeoproj)\
-            VALUES ({},{},{},1,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f', '{}',ST_Transform(ST_GeomFromText('{}', 4326), 9377)) returning actterrenoid;".format(
+            VALUES ({},{},{},0,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f', '{}',ST_Transform(ST_GeomFromText('{}', 4326), 9377)) returning actterrenoid;".format(
             predioid,
             actareaterreno,
             actareadigitalterreno,
@@ -2178,7 +2178,6 @@ def updateFeaturestoDb():
     unidadesAgrupadas = groupUnidadesByTerreno(unidadConstruccionFeatures)
     print("las unidades se agruparon en ",len(unidadesAgrupadas), " terrenos")
 
-    # impactoOfertaInmobiliaria(ofertaFeature, cur, conn)
     impactoTerrenoConstruccion(
         totalTerrenosAprobados, unidadesAgrupadas, cur, conn, unidadesEditable
     )
