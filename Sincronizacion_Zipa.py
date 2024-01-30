@@ -106,15 +106,30 @@ def clean_tables(cursor):
 
     print("Tables cleared successfully, sequences restarted")
 
+# function to format feature geometry into postgis multipolygon
+def format_to_postgis(coordinates):
+    multipolygon_string = "MULTIPOLYGON("
+    for polygon_coords in coordinates:
+        polygon_string = "(("
+        for coord in polygon_coords:
+            point_string = " ".join(str(c) for c in coord)
+            polygon_string += f"{point_string},"
+        # Remove the trailing comma and close the polygon
+        polygon_string = polygon_string[:-1] + ")), "
+        multipolygon_string += polygon_string
+    # Remove the trailing comma and close the multipolygon
+    multipolygon_string = multipolygon_string[:-2] + ")"
+    return multipolygon_string
+
 # function to insrt terrains and its corresponding constructions
 def terrain_construction_transaction(terrain_features, construction_features, cursor):
     inserted_terrains = 0
     inserted_constructions = 0
 
-    def get_attribute(attribute_name, default):
+    def get_attribute(layer, attribute_name, default):
             return (
-                terrain["attributes"][attribute_name]
-                if terrain["attributes"][attribute_name] is not None
+                layer["attributes"][attribute_name]
+                if layer["attributes"][attribute_name] is not None
                 else default
             )
 
@@ -128,16 +143,15 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
         acttopografiaid = terrain["attributes"].get("codificacion", 1) or 1
         actdestinacionid = terrain["attributes"].get("act_destinaciones", 1) or 1
         actterrenoipmod = "0.0.0.00"
-        actterrenofechmod = datetime.now()
+        actterrenofech = datetime.now()
         actterrenousumod = "usuario"
         actterrenoipcre = "0.0.0.00"
-        actterrenofechcre = datetime.now()
         actterrenousucre = "usuario"
 
-        lindNorte = get_attribute("act_lindnorte", 'No Registra')
-        lindSur = get_attribute("act_lindsur", 'No Registra')
-        lindOriente = get_attribute("act_lindoriente", 'No Registra')
-        lindOccidente = get_attribute("act_lindoccidente", 'No Registra')
+        lindNorte = get_attribute(terrain, "act_lindnorte", 'No Registra')
+        lindSur = get_attribute(terrain, "act_lindsur", 'No Registra')
+        lindOriente = get_attribute(terrain, "act_lindoriente", 'No Registra')
+        lindOccidente = get_attribute(terrain, "act_lindoccidente", 'No Registra')
         linderos = [lindNorte, lindSur, lindOriente, lindOccidente]
         
         acttienearearegistra = terrain["attributes"]["tiene_area_registral"] == 1 
@@ -157,20 +171,20 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             )
             else 1
         )
-        actnumdocreconocedor = get_attribute("numero_documento", 'No Registra')
-        actprimernomreconocedor = get_attribute("primer_nombre_reconocedor", 'No Registra')
-        actsegnomreconocedor = get_attribute("segundo_nombre_reconocedor", 'No Registra')
-        actprimerapellrecon = get_attribute("primer_apellido_reconocedor", 'No Registra')
-        actsegapellrecon = get_attribute("segundo_apellido_reconocedor", 'No Registra')
-        actotroresultadovisita = get_attribute("act_otro_r", 'No Registra')
-        actdomicilionotificaciones = get_attribute("act_domici", 'No Registra')
-        actprimernombre = get_attribute("primer_nombre", 'No Registra')
-        actsegundonombre = get_attribute("segundo_nombre", 'No Registra')
-        actprimerapellido = get_attribute("primer_apellido", 'No Registra')
-        actsegundoapellido = get_attribute("segundo_apellido", 'No Registra')
-        actcorreoelectronico = get_attribute("act_correo", 'No Registra')
-        actcelular = get_attribute("act_celula", 'No Registra')
-        actnumerodocumento = get_attribute("act_num_do", 'No Registra')
+        actnumdocreconocedor = get_attribute(terrain, "numero_documento", 'No Registra')
+        actprimernomreconocedor = get_attribute(terrain, "primer_nombre_reconocedor", 'No Registra')
+        actsegnomreconocedor = get_attribute(terrain, "segundo_nombre_reconocedor", 'No Registra')
+        actprimerapellrecon = get_attribute(terrain, "primer_apellido_reconocedor", 'No Registra')
+        actsegapellrecon = get_attribute(terrain, "segundo_apellido_reconocedor", 'No Registra')
+        actotroresultadovisita = get_attribute(terrain, "act_otro_r", 'No Registra')
+        actdomicilionotificaciones = get_attribute(terrain, "act_domici", 'No Registra')
+        actprimernombre = get_attribute(terrain, "primer_nombre", 'No Registra')
+        actsegundonombre = get_attribute(terrain, "segundo_nombre", 'No Registra')
+        actprimerapellido = get_attribute(terrain, "primer_apellido", 'No Registra')
+        actsegundoapellido = get_attribute(terrain, "segundo_apellido", 'No Registra')
+        actcorreoelectronico = get_attribute(terrain, "act_correo", 'No Registra')
+        actcelular = get_attribute(terrain, "act_celula", 'No Registra')
+        actnumerodocumento = get_attribute(terrain, "act_num_do", 'No Registra')
         actsuscribeactacolin = terrain["attributes"]["suscribe_acta_de_colindancia"] == 1
         actdespojoabandono = terrain["attributes"]["suscribe_acta_de_colindancia"] == "Si"
         actresultadovisitaid = (
@@ -196,10 +210,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
         )
         actautorizanotificaciones = terrain["attributes"]["autoriza_notificaciones"] == 1
         actterrenogeo = terrain["geometry"]["rings"]
-
-        geometry = "MULTIPOLYGON((" + ",".join(
-            "(" + ",".join(f"{coordinates[0]} {coordinates[1]}" for coordinates in rings) + ")" for rings in actterrenogeo
-        ) + "))"
+        geometry = format_to_postgis(actterrenogeo)
         
         select_act_predio = f"SELECT actpredioid, actpredionumpred FROM public.act_predio WHERE actpredionumpred = '{npn}' and actpredioestado = 'S';"
         cursor.execute(select_act_predio)
@@ -218,16 +229,14 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 {predioid}, {actareaterreno}, {actareadigitalterreno}, 0,
                 {npn[14:17]}, '{npn}', False, {acttipoviaid}, {actestadoviaid},
                 {actinfluenciaviaid}, {acttopografiaid}, {actdestinacionid},
-                '{actterrenoipmod}', '{actterrenofechmod}', '{actterrenousumod}',
-                '{actterrenoipcre}', '{actterrenofechcre}', '{actterrenousucre}',
+                '{actterrenoipmod}', '{actterrenofech}', '{actterrenousumod}',
+                '{actterrenoipcre}', '{actterrenofech}', '{actterrenousucre}',
                 False, '{actobservaciones}', 'f', 'sin observaciones', 'f',
-                '{geometry}',
-                ST_Transform(ST_GeomFromText('{geometry}', 4326), 9377)
+                ST_Transform(ST_GeomFromText('{geometry}', 3857), 4326),
+                ST_Transform(ST_GeomFromText('{geometry}', 3857), 9377)
             )
             RETURNING actterrenoid;
         """
-
-        # Refactored code for linderos
         actpuntocardinalid = 1
         for index, lindero in enumerate(linderos):
             actpuntocardinalid = index + 1
@@ -240,8 +249,8 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 )
                 VALUES (
                     {predioid}, {actpuntocardinalid}, '{lindero[:200]}', '{actterrenoipmod}',
-                    '{actterrenofechmod}', '{actterrenousumod}', '{actterrenousucre}',
-                    '{actterrenofechcre}', '{actterrenousucre}'
+                    '{actterrenofech}', '{actterrenousumod}', '{actterrenousucre}',
+                    '{actterrenofech}', '{actterrenousucre}'
                 );
             """
 
@@ -274,8 +283,8 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 '{actnumdocreconocedor}', '{actprimernomreconocedor}', '{actsegnomreconocedor}',
                 '{actprimerapellrecon}', '{actsegapellrecon}', {actresultadovisitaid},
                 '{actotroresultadovisita}', {actsuscribeactacolin}, {actdespojoabandono}, {actestratoid},
-                {actotroestrato}, '{actterrenoipmod}', '{actterrenofechmod}', '{actterrenousumod}',
-                '{actterrenoipcre}', '{actterrenofechcre}', '{actterrenousucre}'
+                '{actotroestrato}', '{actterrenoipmod}', '{actterrenofech}', '{actterrenousumod}',
+                '{actterrenoipcre}', '{actterrenofech}', '{actterrenousucre}'
             )
             RETURNING actdatoslevantamientoid;
         """
@@ -300,8 +309,8 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 '{actdomicilionotificaciones}', {actrelacionpredioid}, '{actsegundoapellido}',
                 '{actprimerapellido}', '{actsegundonombre}', '{actprimernombre}',
                 '{actnumerodocumento}', {actdatoslevantamientoid}, '{actterrenoipmod}',
-                '{actterrenofechmod}', '{actterrenousumod}', '{actterrenoipcre}',
-                '{actterrenofechcre}', '{actterrenousucre}', {tipoidentificacion_id}
+                '{actterrenofech}', '{actterrenousumod}', '{actterrenoipcre}',
+                '{actterrenofech}', '{actterrenousucre}', {tipoidentificacion_id}
             );
         """
 
@@ -312,38 +321,26 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
 
         # this function filter constructions based on npn in terrain
         constructions_in_terrain = get_construcciones_by_npn(npn, construction_features)
-
         for construction in constructions_in_terrain:
-
-            actnumeropisos = get_attribute("act_numero_pisos", 1)
-            actnumerosotanos = get_attribute("act_numero_sotanos", 0)
-            actnumeromezani = get_attribute("act_numero_mezani", 0)
-            actnumerosemisotanos = get_attribute("act_numero_semisotanos", 0)
-            actanoconstruccion = get_attribute("act_anio_construccion", 0)
-            actavaluoconstruccion = get_attribute("act_avaluo_construccion", 0)
-            actareaplanoconstruccion = get_attribute("act_area_plano_construccion", 0)
-            actconaltura = get_attribute("act_altura", 0)
-            actconobservaciones = get_attribute("act_altura", 'Sin observaciones')
-            actareadigitalconstruccion = get_attribute("SHAPE__Area", 0) 
-            act_pkconstruccion = get_attribute("pk_constru", 0)
-
-            actconstruccionipmod = "0.0.0.00"
-            actconstruccionfechmod = datetime.now()
-            actconstruccionusumod = "usuario"
-            actconstruccionipcre = "0.0.0.00"
-            actconstruccionfechcre = datetime.now()
-            actconstruccionusucre = "usuario"
-
-            actnumeroconstruccion = get_attribute("no_construccion", 0) 
-   
+            actnumeropisos = get_attribute(construction, "act_numero_pisos", 1)
+            actnumerosotanos = get_attribute(construction, "act_numero_sotanos", 0)
+            actnumeromezani = get_attribute(construction, "act_numero_mezani", 0)
+            actnumerosemisotanos = get_attribute(construction, "act_numero_semisotanos", 0)
+            actanoconstruccion = get_attribute(construction, "act_anio_construccion", 0)
+            actavaluoconstruccion = get_attribute(construction, "act_avaluo_construccion", 0)
+            actareaplanoconstruccion = get_attribute(construction, "act_area_plano_construccion", 0)
+            actconaltura = get_attribute(construction, "act_altura", 0)
+            actconobservaciones = get_attribute(construction, "act_observaciones", 'Sin observaciones')
+            actareadigitalconstruccion = get_attribute(construction, "SHAPE__Area", 0) 
+            act_pkconstruccion = get_attribute(construction, "pk_constru", 0)
+            actconstruccionfech = datetime.now()
+            actnumeroconstruccion = get_attribute(construction, "no_construccion", 0) 
             actconstgeo = construction["geometry"]["rings"]
-            geometry_construction = "MULTIPOLYGON((" + ",".join(
-                "(" + ",".join(f"{ri[0]} {ri[1]}" for ri in ir) + ")" for ir in actconstgeo
-            ) + "))"
+            geometry_construction = format_to_postgis(actconstgeo)
 
             insert_construccion = f"""
                 INSERT INTO public.act_construccion (
-                    actpredioid, actidentificador, actnumeropisos, actnumerosotanos,
+                    actpredioid, actnumeropisos, actnumerosotanos,
                     actnumeromezani, actnumerosemisotanos, actanoconstruccion,
                     actavaluoconstruccion, actareaplanoconstruccion,
                     actareadigitalconstruccion, actconaltura, actconobservaciones,
@@ -356,17 +353,18 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                     actconstrucciongeoproj, actnumeroconstruccion
                 )
                 VALUES (
-                    {predioid}, null, {actnumeropisos}, {actnumerosotanos},
+                    {predioid}, {actnumeropisos}, {actnumerosotanos},
                     {actnumeromezani}, {actnumerosemisotanos}, {actanoconstruccion},
                     {actavaluoconstruccion}, {actareaplanoconstruccion},
                     {actareadigitalconstruccion}, {actconaltura}, '{actconobservaciones[:99]}',
-                    0, '{actconstruccionusucre}', '{actconstruccionipmod}',
-                    '{actconstruccionfechmod}', '{actconstruccionusumod}',
-                    '{actconstruccionipcre}', '{actconstruccionfechcre}',
-                    '{actconstruccionusucre}', {act_pkconstruccion},
-                    'L', False, 'Sin Observaciones', 'F', 'Sin Observaciones',
-                    '{geometry_construction}',
-                    ST_Transform(ST_GeomFromText('{geometry_construction}', 4326), 9377),
+                    0 , '0.0.0.00', '{actconstruccionfech}',
+                    'usuario', '0.0.0.00', '{actconstruccionfech}',
+                    'usuario', {act_pkconstruccion},
+                    'L', False,
+                    'Sin Observaciones', 'F', 
+                    'Sin Observaciones',
+                    ST_Transform(ST_GeomFromText('{geometry_construction}', 3857), 4326),
+                    ST_Transform(ST_GeomFromText('{geometry_construction}', 3857), 9377),
                     {actnumeroconstruccion}
                 )
                 RETURNING act_pkconstruccion, actpredioid;
@@ -395,6 +393,7 @@ def unit_score_transaction(unit_features, cur):
             )
     
     for unit in unit_features:
+        npn_22 = unit["attributes"]["npn_"][:22]
         pk_construction = unit["attributes"]["pk_construcciones"]
 
         if pk_construction:
@@ -410,7 +409,7 @@ def unit_score_transaction(unit_features, cur):
 
                 if es_ph:
 
-                    select_predio_id_ph = f"SELECT actpredioid FROM act_predio WHERE actpredionumpred = '{unit['attributes']['npn']}';"
+                    select_predio_id_ph = f"SELECT actpredioid FROM act_predio WHERE actpredionumpred = '{unit['attributes']['npn_']}';"
 
                     cur.execute(select_predio_id_ph)
                     predio_id_existe = cur.fetchone()
@@ -419,11 +418,11 @@ def unit_score_transaction(unit_features, cur):
                         phcount += 1
                         act_predioid = predio_id_existe[0]
                     else:
-                        print("no se encontro el predio id del ph: ", unit["attributes"]["npn"])
+                        print("no se encontro el predio id del ph: ", unit["attributes"]["npn_"])
                         continue
 
 
-                actplantatipoid = get_attribute("act_tipo_planta", 1)
+                actplantatipoid = get_attribute("act_tipo_planta", 1) + 1
                 actunidadconsttipoid = get_attribute("act_tipo_unidad_construccion", 0) + 1
                 acttipoconstruccionid = 2 if get_attribute("act_tipo_construccion", 0) == 1 else 1
                 actgasdomiciliario = get_attribute("act_gas", 0) == 1
@@ -445,14 +444,13 @@ def unit_score_transaction(unit_features, cur):
                 actareaconstruida =  get_attribute("act_area_construida", 0)
                 actplantaubicacion =  get_attribute("act_planta_ubicacion", 0)
                 actavaluounidadconstruccion =  get_attribute("act_avaluo_unidad", 0)
-                ### aca hay algo extrañooo, se llama tipo unidad como uso.
+                # tipo de unidad se impacta como uso y luego se actualiza.
                 usoid = get_attribute("act_tipo_unidad_construccion", 0)
                 actunidadcontruccionipmod = "0.0.0.00"
                 actunidadcontruccionipcre = "0.0.0.00"
                 actunidadcontruccionusumod = "usuario"
                 actunidadcontruccionusucre = "usuario"
-                actunidadcontruccionfechedit = datetime.now()
-                actunidadcontruccionfechcrea = datetime.now()
+                actunidadcontruccionfech = datetime.now()
                 
                 # # # # # # # # # # # # # # # # # # # # # # #            C A L I F I C A C I O N E S                 # # # # # # # # # # # # # # # # # # # # # # # #
 
@@ -587,14 +585,7 @@ def unit_score_transaction(unit_features, cur):
 
                 # Geometria
                 actunidadgeo = unit["geometry"]["rings"]
-
-                unit_geometry = "MULTIPOLYGON((" + ",".join(
-                    [
-                        "(" + ",".join([f"{coordinates[0]} {coordinates[1]}" for coordinates in rings]) + ")"
-                        for rings in actunidadgeo
-                    ]
-                ) + "))"
-
+                unit_geometry = format_to_postgis(actunidadgeo)
                 actconstruccionid = contruction_was_inserted[0]
 
                 unidadInsert = f"""
@@ -606,9 +597,10 @@ def unit_score_transaction(unit_features, cur):
                         actareaprivadaconstruida,actuniconsobservaciones,actacueducto,actalcantarillado,
                         actenergiaelectrica,acttelefono,actgasdomiciliario,usoid,actunidadcontruccionipmod,
                         actunidadcontruccionusumod,actunidadcontruccionipcre,actunidadcontruccionfechcre,
-                        actunidadcontruccionusucre,actunidadcontruccionfechmod,act_predioid,actunidadconstruccionestrec,
-                        actunidadconstruccionestdig,actunidadconstruccionobsrec,actunidadconstrucciondig,
-                        actunidadconstruccionobsestdig,actunidadconsgeo, actunidadconsgeoproj, actnumerounidadcons
+                        actunidadcontruccionusucre,actunidadcontruccionfechmod,act_predioid,
+                        actunidadconstruccionestrec,actunidadconstruccionestdig,actunidadconstruccionobsrec,
+                        actunidadconstrucciondig, actunidadconstruccionobsestdig, actnumerounidadcons,
+                        actunidadconsgeo, actunidadconsgeoproj
                     )
                     VALUES (
                         {actconstruccionid},{actplantaubicacion},{actareaconstruida},{actareadigitalconstruida},
@@ -617,11 +609,13 @@ def unit_score_transaction(unit_features, cur):
                         {acttotallocales},{acttotalplantasunidad},{actanioconstruccion},{actavaluounidadconstruccion},
                         {actareaprivadaconstruida},'{actuniconsobservaciones}',{actacueducto},{actalcantarillado},
                         {actenergiaelectrica},{acttelefono},{actgasdomiciliario},{usoid},'{actunidadcontruccionipmod}',
-                        '{actunidadcontruccionusumod}','{actunidadcontruccionipcre}','{actunidadcontruccionfechedit}',
-                        '{actunidadcontruccionusucre}','{actunidadcontruccionfechedit}',{act_predioid},{unit_geometry},
-                        {unit_geometry},{actnumerounidadcons}
-                    )
-                    RETURNING actunidadcontruccionid;
+                        '{actunidadcontruccionusumod}','{actunidadcontruccionipcre}','{actunidadcontruccionfech}',
+                        '{actunidadcontruccionusucre}','{actunidadcontruccionfech}', {act_predioid},
+                        'L','L','Sin Observaciones',
+                        False, 'Sin Observaciones',{actnumerounidadcons},
+                        ST_Transform(ST_GeomFromText('{unit_geometry}', 3857), 4326),
+                        ST_Transform(ST_GeomFromText('{unit_geometry}', 3857), 9377)
+                    ) RETURNING actunidadcontruccionid;
                 """
 
                 try:
@@ -641,11 +635,10 @@ def unit_score_transaction(unit_features, cur):
                     )
                     VALUES (
                         {actunidadcontruccionid}, {tipologiatipo_id}, '{actotrotipologia}',
-                        '{actunidadcontruccionipmod}', '{actunidadcontruccionfechedit}',
+                        '{actunidadcontruccionipmod}', '{actunidadcontruccionfech}',
                         '{actunidadcontruccionusumod}', '{actunidadcontruccionipcre}',
-                        '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}'
-                    )
-                    RETURNING 1;
+                        '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
+                    );
                 """
 
                 try:
@@ -696,7 +689,7 @@ def unit_score_transaction(unit_features, cur):
                         VALUES (
                             {actunidadcontruccionid}, {anexotipo_id}, {actpuntaje},
                             '{actavaluounidadconstruccion}', '{datetime.now()}', '{actunidadcontruccionipmod}',
-                            '{actunidadcontruccionusucre}', '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}'
+                            '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
                             );
                     """
 
@@ -724,7 +717,7 @@ def unit_score_transaction(unit_features, cur):
                         VALUES (
                             {ACT_tipo_calificacion_id}, 0, {actunidadcontruccionid},
                             '{actunidadcontruccionipmod}', '{datetime.now()}', '{actunidadcontruccionusumod}',
-                            '{actunidadcontruccionusucre}', '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}'
+                            '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
                                 )
                         RETURNING actcalifconvencionalid;
                     """
@@ -752,7 +745,7 @@ def unit_score_transaction(unit_features, cur):
                                 VALUES (
                                     {actcalifconvencionalid}, {code}, {estado_conservacion},
                                     0, '{actunidadcontruccionipmod}', '{datetime.now()}',
-                                    '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', '{actunidadcontruccionfechcrea}',
+                                    '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}',
                                     '{actunidadcontruccionusucre}'
                                         ) 
                                 RETURNING actgrupocalifid;
@@ -805,7 +798,7 @@ def unit_score_transaction(unit_features, cur):
                                         VALUES (
                                             {actgrupocalifid}, {tipoobjetoconstru_puntos}, '{actunidadcontruccionipmod}', 
                                             '{datetime.now()}', '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', 
-                                            '{actunidadcontruccionfechcrea}', '{actunidadcontruccionusucre}', {tipoobjetoconstru_id})
+                                            '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}', {tipoobjetoconstru_id})
                                         RETURNING actobjetoconstruccionid;
                                     """
 
@@ -867,7 +860,7 @@ def get_construcciones_by_npn(npn, constructions_features):
     """the operation matches construcciones in terrenos"""
 
     filteredConstrucciones = [
-        item for item in constructions_features if item["attributes"]["npn_"] == npn
+        item for item in constructions_features if item["attributes"]["terreno_codigo"] == npn
     ]
 
     return filteredConstrucciones
@@ -921,6 +914,6 @@ def insert_features_to_db():
     print("total unidades en fieldmaps: ", len(unit_construccion_features))
 
     terrain_construction_transaction(terreno_features, construction_features, cur)
-    unit_score_transaction(unit_construccion_features, cur, conn)
+    unit_score_transaction(unit_construccion_features, cur)
 
 insert_features_to_db()
