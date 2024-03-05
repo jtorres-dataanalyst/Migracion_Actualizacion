@@ -389,7 +389,7 @@ def impactoTerrenoConstruccion(terrenoFeatures, construccionFeatures, cur, conn)
             actinfluenciaviaid,acttopografiaid,actdestinacionid,actterrenoipmod,actterrenofechmod,\
             actterrenousumod,actterrenoipcre,actterrenofechcre,actterrenousucre,actterrenodig,\
             actterrenoobsrec,actterrenoestrec,actterrenoobsestdig,actterrenoestdig,actterrenogeo, actterrenogeoproj)\
-            VALUES ({},{},{},1,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f','{}' ,ST_Transform(ST_GeomFromText('{}', 4326), 9377)) returning actterrenoid;".format(
+            VALUES ({},{},{},0,{},'{}',{},{},{},{},{},{},'{}','{}','{}','{}','{}','{}',False,'{}','f','sin observaciones','f','{}' ,ST_Transform(ST_GeomFromText('{}', 4326), 9377)) returning actterrenoid;".format(
             predioid,
             actareaterreno,
             actareadigitalterreno,
@@ -679,7 +679,7 @@ def impactoTerrenoConstruccion(terrenoFeatures, construccionFeatures, cur, conn)
             default = 0
             actterrenogeo_const = construccion["geometry"]["rings"]
             polygonRingsV = format_to_postgis(actterrenogeo_const)
-            
+
             insertConstruccion = "INSERT INTO public.act_construccion (actpredioid,actidentificador,actnumeropisos,actnumerosotanos,\
                 actnumeromezani,actnumerosemisotanos,actanoconstruccion,actavaluoconstruccion,actareaplanoconstruccion,actareadigitalconstruccion,\
                 actconaltura,actconobservaciones,actusuacrea,actconstruccionipmod,actconstruccionfechmod,actconstruccionusumod,actconstruccionipcre,\
@@ -923,25 +923,31 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
 
                 # No convencional
                 anexotipo_id = (
-                    i["attributes"]["act_tipo_anexo"] + 1
+                    i["attributes"]["act_tipo_anexo"]
                     if i["attributes"]["act_tipo_anexo"]
                     else None
                 )
                  
-                actpuntaje = i["attributes"]["act_puntaje_noconvencional"]
-                # match anexotipo_id:
-                #     case [7,20,11,15,35,42,50,59,64,62,76]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case [0,1]:
-                #         actpuntaje = 20
-                #     case _:
-                #         actpuntaje = i["attributes"]["act_puntaje_noconvencional"]
+                if anexotipo_id is not None:
+                    match anexotipo_id:
+                        case 7 | 11 | 15 | 35 | 42 | 50 | 59 | 64 | 72 | 76:
+                            actpuntaje = 20
+                        case 3 | 6 | 10 | 14 | 21 | 25 | 28 | 31 | 34 | 38 | 41 | 45 | 49 | 55 | 58 | 62 | 68 | 71 | 75:
+                            actpuntaje = 40
+                        case 2 | 5 | 9 | 13 | 17 | 19 | 23 | 27 | 30 | 33 | 37 | 40 | 44 | 48 | 53 | 57 | 61 | 66 | 67 | 70 | 74:
+                            actpuntaje = 60
+                        case 1 | 4 | 8 | 12 | 16 | 18 | 22 | 26 | 29 | 32 | 36 | 39 | 43 | 47 | 52 | 56 | 60 | 63 | 65 | 69 | 73:
+                            actpuntaje = 80
+                        case 0:
+                            actpuntaje = 90
+                        case 51:
+                            actpuntaje = 10
+                        case 20 | 24 | 54:
+                            actpuntaje = 50
+                        case _:
+                            actpuntaje = anexotipo_id
+                    # add 1 to anexotipoid so it matches what we have in postgres database
+                    anexotipo_id += 1
 
                 # Tipología Convencional
                 tipologiatipo_id = (
@@ -1255,12 +1261,7 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
                         updateUsoUnidad(usoIndustrial)
 
                 # N O    C O N V E N C I O N A L
-                if (
-                    acttipoconstruccionid == 2
-                    # usoid == 4
-                    and anexotipo_id
-                    and actpuntaje
-                ):
+                if usoid ==4:
                     # print("no convencional")
 
                     # CALIFICACION NO CONVERNCIONAL 1
@@ -1292,16 +1293,9 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
 
                 # C  O N V E N C I O N A L
 
-                elif (
-                    estructura_armazon_id
-                    and acabados_fachada_id
-                    and acabados_estadoconservacion_id
-                    and estructura_estadoconservacion_id
-                    # and usoid != 4
-                    and acttipoconstruccionid == 1  # evitar que no convencionales entren en este if
-                ):
+                else:
                     # print("convencional")
-                    if usoid == 0:
+                    if usoid == 0 or usoid == None:
                         ACT_tipo_calificacion_id = 1
 
                     elif usoid == 1 or usoid == 3:
@@ -1486,7 +1480,6 @@ def impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn):
 
                 control.append(i)
             else:
-                # print(selectPkc)
                 skipped += 1
     print("unidades validas e insertadas: {}".format(unidadesInsertadas))
     print("unidades  skipeadas", skipped)
@@ -1599,6 +1592,10 @@ def updateFeaturestoDb():
     ]
 
     print("construcciones con match en terreno:", len(construccionesnpn))
+    contrucciones_no_match = [item for item in construccionFeatures
+                              if item["attributes"]["codigo"] not in terrenoNpn]
+    for construccion in contrucciones_no_match:
+        print(construccion["attributes"]["codigo"])
     # impactoOfertaInmobiliaria(ofertaFeature, cur, conn)
     impactoTerrenoConstruccion(terrenoFeatures, construccionFeatures, cur, conn)
     impactoUnidadCalificacion(unidadConstruccionFeatures, cur, conn)

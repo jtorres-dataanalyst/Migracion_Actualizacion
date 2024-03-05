@@ -4,7 +4,6 @@ import os
 import psycopg2
 import requests
 from datetime import datetime
-from datetime import date
 
 # this loads environment variables
 load_dotenv()
@@ -122,7 +121,7 @@ def format_to_postgis(coordinates):
     return multipolygon_string
 
 # function to insrt terrains and its corresponding constructions
-def terrain_construction_transaction(terrain_features, construction_features, cursor):
+def terrain_construction_transaction(terrain_features, construction_features, cursor, log_file):
     inserted_terrains = 0
     inserted_constructions = 0
 
@@ -258,6 +257,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 cursor.execute(insert_linderos)
             except Exception as e:
                 print(f"Error in the insert statement: {insert_linderos}", e)
+                write_log(log_file, f"Error in the insert statement: {insert_linderos}", e)
 
         try:
             cursor.execute(insert_terrain)
@@ -265,6 +265,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
         except Exception as e:
             print(
                 f"Error in the insert statement: {insert_terrain}",e)
+            write_log(log_file, f"Error in the insert statement: {insert_terrain}",e)
 
         insert_datos_levantamiento = f"""
             INSERT INTO public.act_datoslevantamiento (
@@ -294,6 +295,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             actdatoslevantamientoid = cursor.fetchone()[0]
         except Exception as e:
             print(f"Error in the insert statement: {insert_datos_levantamiento}", e)
+            write_log(log_file, f"Error in the insert statement: {insert_datos_levantamiento}", e)
 
         insert_contacto_visita = f"""
             INSERT INTO public.act_contactovisita (
@@ -318,6 +320,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             cursor.execute(insert_contacto_visita)
         except Exception as e:
             print(f"Error in the insert statement: {insert_contacto_visita}", e)
+            write_log(log_file, f"Error in the insert statement: {insert_contacto_visita}", e)
 
         # this function filter constructions based on npn in terrain
         constructions_in_terrain = get_construcciones_by_npn(npn, construction_features)
@@ -375,12 +378,26 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 inserted_constructions += 1
             except Exception as e:
                 print(f"Error in the insert statement: {insert_construccion}", e)
+                write_log(log_file, f"Error in the insert statement: {insert_construccion}", e)
 
-    print(f"terreno inserts: {inserted_terrains}")
-    print(f"construcciones insert :{inserted_constructions}")
+    print(f"terrenos insertados: {inserted_terrains}")
+    print(f"construcciones insertadas :{inserted_constructions}")
+    write_log(log_file, f"terreno insertados: {inserted_terrains}")
+    write_log(log_file, f"construcciones insertadas :{inserted_constructions}")
+
+# function to totalize scores
+def totalize_score(var1, var2, var3, var4):
+    variables = [var1, var2, var3, var4]
+    total_sum = 0
+
+    for var in variables:
+        if var != "none" and isinstance(var, (int, float)):
+            total_sum += var
+
+    return total_sum
 
 # function to insert units and its corresponding scores
-def unit_score_transaction(unit_features, cur):
+def unit_score_transaction(unit_features, cursor, log_file):
     inserted_units = 0
     phcount = 0
     skipped_units = 0
@@ -393,32 +410,32 @@ def unit_score_transaction(unit_features, cur):
             )
     
     for unit in unit_features:
-        npn_22 = unit["attributes"]["npn_"][:22]
         pk_construction = unit["attributes"]["pk_construcciones"]
-
+        npn_unidad = unit["attributes"]["npn_"]
         if pk_construction:
             select_pkc = f"SELECT actconstruccionid, act_pkconstruccion, actpredioid FROM public.act_construccion WHERE act_pkconstruccion = '{pk_construction}';"
-            cur.execute(select_pkc)
+            cursor.execute(select_pkc)
 
-            contruction_was_inserted = cur.fetchone()
+            contruction_was_inserted = cursor.fetchone()
 
             if contruction_was_inserted:
                 act_predioid = contruction_was_inserted[2]
 
-                es_ph = int(unit["attributes"]["npn_"][21]) == 9
+                es_ph = int(npn_unidad[21]) == 9
 
                 if es_ph:
 
-                    select_predio_id_ph = f"SELECT actpredioid FROM act_predio WHERE actpredionumpred = '{unit['attributes']['npn_']}';"
+                    select_predio_id_ph = f"SELECT actpredioid FROM act_predio WHERE actpredionumpred = '{npn_unidad}';"
 
-                    cur.execute(select_predio_id_ph)
-                    predio_id_existe = cur.fetchone()
+                    cursor.execute(select_predio_id_ph)
+                    predio_id_existe = cursor.fetchone()
 
                     if predio_id_existe:
                         phcount += 1
                         act_predioid = predio_id_existe[0]
                     else:
-                        print("no se encontro el predio id del ph: ", unit["attributes"]["npn_"])
+                        print(f"Predio Id of PH unit was not found in act_predio: {npn_unidad}")
+                        write_log(log_file, f"Predio Id of PH unit was not found in act_predio: {npn_unidad}")
                         continue
 
 
@@ -619,11 +636,12 @@ def unit_score_transaction(unit_features, cur):
                 """
 
                 try:
-                    cur.execute(unidadInsert)
+                    cursor.execute(unidadInsert)
                     inserted_units += 1
-                    actunidadcontruccionid = cur.fetchone()[0]
+                    actunidadconstruccionid = cursor.fetchone()[0]
                 except Exception as e:
                     print(f"Error in the insert statement: {unidadInsert}", e)
+                    write_log(log_file, f"Error in the insert statement: {unidadInsert}", e)
 
 
                 tipologia = f"""
@@ -634,7 +652,7 @@ def unit_score_transaction(unit_features, cur):
                         acttipologiaconstruccionfechcre, acttipologiaconstruccionusucre
                     )
                     VALUES (
-                        {actunidadcontruccionid}, {tipologiatipo_id}, '{actotrotipologia}',
+                        {actunidadconstruccionid}, {tipologiatipo_id}, '{actotrotipologia}',
                         '{actunidadcontruccionipmod}', '{actunidadcontruccionfech}',
                         '{actunidadcontruccionusumod}', '{actunidadcontruccionipcre}',
                         '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
@@ -642,25 +660,29 @@ def unit_score_transaction(unit_features, cur):
                 """
 
                 try:
-                    cur.execute(tipologia)
+                    cursor.execute(tipologia)
                 except Exception as e:
                     print(f"Error in the insert statement: {tipologia}", e)
+                    write_log(log_file, f"Error in the insert statement: {tipologia}", e)
 
 
                 def updateUsoUnidad(uso):
                     if uso is not None:
                         usoSelect = f"SELECT usoid FROM public.uso WHERE usoitfcode = {uso};"
-                        cur.execute(usoSelect)
-                        response = cur.fetchone()
-                        try:
-                            usoIdCodigo = response[0]
-                            unidadUpdate = f"UPDATE public.act_unidadconstruccion SET usoid = {usoIdCodigo} WHERE actunidadcontruccionid = {actunidadcontruccionid};"
+                        cursor.execute(usoSelect)
+                        uso_existe = cursor.fetchone()
+                        if uso_existe:
                             try:
-                                cur.execute(unidadUpdate)
+                                usoIdCodigo = uso_existe[0]
+                                unidadUpdate = f"UPDATE public.act_unidadconstruccion SET usoid = {usoIdCodigo} WHERE actunidadcontruccionid = {actunidadconstruccionid};"
+                                try:
+                                    cursor.execute(unidadUpdate)
+                                except Exception as e:
+                                    print(f"Error in update use statement: {unidadUpdate}", e)
+                                    write_log(log_file, f"Error in update use statement: {unidadUpdate}", e)
                             except Exception as e:
-                                print(f"Registro de unidad con sentencia: {unidadUpdate} no agregado ", e)
-                        except Exception as e:
-                            print("update uso saltado", e)
+                                print(f"Use was not updated in act_unidadconstruccion with id:{actunidadconstruccionid}", e)
+                                write_log(log_file, f"Use was not updated in act_unidadconstruccion with id:{actunidadconstruccionid}", e)
 
                 # update de todos los usos
                 if acttipoconstruccionid == 2:
@@ -677,7 +699,7 @@ def unit_score_transaction(unit_features, cur):
                         updateUsoUnidad(usoIndustrial)
 
                 # N O    C O N V E N C I O N A L
-                if acttipoconstruccionid == 2 and anexotipo_id and actpuntaje:
+                if usoid == 4:
 
                     # CALIFICACION NO CONVERNCIONAL 
                     noConvencionalInsert = f"""
@@ -687,19 +709,20 @@ def unit_score_transaction(unit_features, cur):
                             actcalifnoconvencionaipcre, actcalifnoconvencionafechcre, actcalifnoconvencionausucre
                             )
                         VALUES (
-                            {actunidadcontruccionid}, {anexotipo_id}, {actpuntaje},
+                            {actunidadconstruccionid}, {anexotipo_id}, {actpuntaje},
                             '{actavaluounidadconstruccion}', '{datetime.now()}', '{actunidadcontruccionipmod}',
                             '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
                             );
                     """
 
                     try:
-                        cur.execute(noConvencionalInsert)
+                        cursor.execute(noConvencionalInsert)
                     except Exception as e:
                         print(f"Error inserting record: {noConvencionalInsert} into table act_califnoconvencion", e)
+                        write_log(log_file, f"Error inserting record: {noConvencionalInsert} into table act_califnoconvencion", e)
 
                 # C  O N V E N C I O N A L
-                elif estructura_armazon_id and acabados_fachada_id and acabados_estadoconservacion_id and estructura_estadoconservacion_id and acttipoconstruccionid == 1:
+                else: 
                     # print("convencional")
                     if usoid == 0:
                         ACT_tipo_calificacion_id = 1
@@ -715,17 +738,18 @@ def unit_score_transaction(unit_features, cur):
                             actcalifconvencionaipcre, actcalifconvencionafechcre, actcalifconvencionausucre
                             )
                         VALUES (
-                            {ACT_tipo_calificacion_id}, 0, {actunidadcontruccionid},
+                            {ACT_tipo_calificacion_id}, 0, {actunidadconstruccionid},
                             '{actunidadcontruccionipmod}', '{datetime.now()}', '{actunidadcontruccionusumod}',
                             '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
                                 )
                         RETURNING actcalifconvencionalid;
                     """
                     try:
-                        cur.execute(califConvencional)
-                        actcalifconvencionalid = cur.fetchone()[0]
+                        cursor.execute(califConvencional)
+                        actcalifconvencionalid = cursor.fetchone()[0]
                     except Exception as e:
                         print(f"Error inserting record: {califConvencional} into table act_califconvencional", e)
+                        write_log(log_file, f"Error inserting record: {califConvencional} into table act_califconvencional", e)
 
                     # this function inserts on tables grupocalificacion and objeto construccion and calculates puntajes
                     def calculate_score(objects_array, code, estado_conservacion, esBanoOCocina=False):
@@ -752,10 +776,11 @@ def unit_score_transaction(unit_features, cur):
                             """
                             
                             try:
-                                cur.execute(grupoCalificacion)
-                                actgrupocalifid = cur.fetchone()[0]
+                                cursor.execute(grupoCalificacion)
+                                actgrupocalifid = cursor.fetchone()[0]
                             except Exception as e:
                                 print(f"Error inserting record: {grupoCalificacion} into table act_califnoconvencion", e)
+                                write_log(log_file, f"Error inserting record: {grupoCalificacion} into table act_califnoconvencion", e)
 
                             estadoConservacionPuntaje = {
                                 1: 0,
@@ -778,8 +803,8 @@ def unit_score_transaction(unit_features, cur):
                                         AND tipoobjetoconstru_descripcion ILIKE '%{search}%';
                                     """
 
-                                    cur.execute(objetoConstruccionSearch)
-                                    res = cur.fetchone()
+                                    cursor.execute(objetoConstruccionSearch)
+                                    res = cursor.fetchone()
                                     tipoobjetoconstru_puntos = 0
                                     tipoobjetoconstru_id = 0
 
@@ -803,12 +828,12 @@ def unit_score_transaction(unit_features, cur):
                                     """
 
                                     try:
-                                        cur.execute(objetoConstruccionInsert)
+                                        cursor.execute(objetoConstruccionInsert)
                                     except Exception as e:
                                         print(
-                                            f"Error al insertar registro: {objetoConstruccionInsert} en la tabla act_objetoconstruccion", e
+                                            f"Error inserting record: {objetoConstruccionInsert} in table act_objetoconstruccion", e
                                         )
-
+                                        write_log(log_file, f"Error inserting record: {objetoConstruccionInsert} in table act_objetoconstruccion", e)
 
                                 updateCalificacionSubTotal = f"""
                                     UPDATE public.act_grupocalificacion
@@ -816,7 +841,7 @@ def unit_score_transaction(unit_features, cur):
                                     WHERE actgrupocalifid={actgrupocalifid};
                                 """
 
-                                cur.execute(updateCalificacionSubTotal)
+                                cursor.execute(updateCalificacionSubTotal)
 
                                 # remover estado de conservacion si el tipo es comercial y estamos calificando baños o cocinas
                                 if tipo == "com" and esBanoOCocina:
@@ -831,22 +856,49 @@ def unit_score_transaction(unit_features, cur):
                     bañosTotal = calculate_score(banos, 3, bano_estadoConservacion_id, True)
                     cocinasTotal = calculate_score(cocinas, 4, cocina_estadoConservacion_id, True)
 
-                    totalCalificacion = cocinasTotal + bañosTotal + acabadosTotal + estructuraTotal
-                
-                    updateCalificacionTotal = f"""
-                        UPDATE public.act_califconvencional
-                        SET acttotalcalificacion={totalCalificacion}
-                        WHERE actcalifconvencionalid={actcalifconvencionalid};
-                    """
-                    cur.execute(updateCalificacionTotal)
+                    try:
+                        totalCalificacion = totalize_score(cocinasTotal, bañosTotal, acabadosTotal, estructuraTotal)
+                    
+                        updateCalificacionTotal = f"""
+                            UPDATE public.act_califconvencional
+                            SET acttotalcalificacion={totalCalificacion}
+                            WHERE actcalifconvencionalid={actcalifconvencionalid};
+                        """
+                        cursor.execute(updateCalificacionTotal)
+                    except Exception as e:
+                        print(f"Error updating total score with statement: {updateCalificacionTotal}", e)
+                        write_log(log_file, f"Error updating total score with statement: {updateCalificacionTotal}", e)
 
             else:
-
+                print(f"Pk_construccion no coincide para la unidad con npn: {npn_unidad}")
                 skipped_units += 1
-    print(f"unidades insertadas: {inserted_units}")
-    print(f"unidades no insertadas: {skipped_units}" )
-    print(f"unidades en ph insertadas: {phcount}")
 
+    print(f"unidades insertadas: {inserted_units}")
+    print(f"unidades no insertadas (pk construccion no coincide): {skipped_units}")
+    print(f"unidades en ph insertadas: {phcount}")
+    write_log(log_file, f"unidades insertadas: {inserted_units}")
+    write_log(log_file, f"unidades no insertadas (pk construccion no coincide): {skipped_units}")
+    write_log(log_file, f"unidades en ph insertadas: {phcount}")
+
+# logger
+def create_log():
+    log_folder = "logs"
+    if not os.path.exists(log_folder):
+        os.makedirs(log_folder)
+    
+    now = datetime.now()
+    timestamp = now.strftime("%Y-%m-%d_%H-%M-%S")
+    log_file = f"{timestamp}.txt"
+
+    log_file_path = os.path.join(log_folder, log_file)
+    open(log_file_path, 'a').close()
+    return log_file_path
+
+# write log
+def write_log(log_file, result):
+     with open(log_file, "a") as file:
+        file.write(f"{datetime.now()}: {result}\n")
+    
 # function to get appoved predios from multicarto
 def get_predios_aprobados(cur):
     selectPrediosAprobados = "SELECT actpredionumpred FROM act_predio WHERE actpredioestado ='S'"
@@ -881,6 +933,9 @@ def insert_features_to_db():
     # clean tables from db before inserting.
     clean_tables(cur)
 
+    # create log file
+    log_file = create_log()
+
     terreno_url = os.getenv("featureTerrenoQueryUrl")
     construccion_url = os.getenv("featureConstruccionQueryUrl")
     unidad_construccion_url = os.getenv("featureUnidadConstruccionQueryUrl")
@@ -890,7 +945,8 @@ def insert_features_to_db():
     terreno_features = get_features_from_portal(terreno_url, generate_token(terreno_url))
     write_csv_file(terreno_features, r"output\total_terrenos.csv", ["codigo"])
 
-    print("total terrenos en fieldmaps: ", len(terreno_features))
+    write_log(log_file, f"total terrenos en fieldmaps: {len(terreno_features)}" )
+    print(f"total terrenos en fieldmaps: {len(terreno_features)}")
 
     terreno_features = [
         item
@@ -900,20 +956,22 @@ def insert_features_to_db():
 
     write_csv_file(terreno_features, r"output\terrenos_filtrado_aprobado.csv", ["codigo"])
 
-    print("predios aprobados", len(prediosAprobados))
-    print("terreno con estado aprobado", len(terreno_features))
+    print(f"terreno con estado aprobado: {len(terreno_features)}" )
+    write_log(log_file, f"terreno con estado aprobado: {len(terreno_features)}")
 
     construction_features = get_features_from_portal(
         construccion_url, generate_token(construccion_url)
     )
-    print("total construcciones en fieldmaps: ", len(construction_features))
+    print(f"total construcciones en fieldmaps: {len(construction_features)}")
+    write_log(log_file, f"total construcciones en fieldmaps: {len(construction_features)}")
 
     unit_construccion_features = get_features_from_portal(
         unidad_construccion_url, generate_token(unidad_construccion_url)
     )
-    print("total unidades en fieldmaps: ", len(unit_construccion_features))
+    print(f"total unidades en fieldmaps: {len(unit_construccion_features)}")
+    write_log(log_file, f"total unidades en fieldmaps: {len(unit_construccion_features)}")
 
-    terrain_construction_transaction(terreno_features, construction_features, cur)
-    unit_score_transaction(unit_construccion_features, cur)
+    terrain_construction_transaction(terreno_features, construction_features, cur, log_file)
+    unit_score_transaction(unit_construccion_features, cur, log_file)
 
 insert_features_to_db()
