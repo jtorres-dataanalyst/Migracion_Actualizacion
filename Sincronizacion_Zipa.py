@@ -76,7 +76,11 @@ def get_features_from_portal(url, token, manzana_filter):
     
 predios_list=[]
 
-with open('predios_reconocimiento.txt','r') as file:
+route_predios= os.getenv("predios")
+
+file_predios=route_predios
+
+with open(file_predios,'r') as file:
     for line in file:
         codigo= line.strip()
         if codigo:
@@ -908,7 +912,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
 #Funtion to insert changes and its corresponding novelty
 def act_sincronizacionregistros_transaction(cursor,change_matrix,log_file, manzana_filter, no_actualizados, actualizados):
     inserted_changes = 0
-    inactivate_rows=f"""update public.act_sincronizacionregistros set act_sinregest='I' , act_sinregestfin='I'
+    inactivate_rows=f"""update public.act_sincronizacionregistros set act_sinregest='I' 
         where substring(act_sinregnumpre,1,17) like '{manzana_filter}%' and act_sinregest<>'I';"""
     cursor.execute(inactivate_rows)
     
@@ -935,7 +939,7 @@ def act_sincronizacionregistros_transaction(cursor,change_matrix,log_file, manza
         if change['actpredioid']==0 or change['observacion']=='Predio existente en lo alfanumérico, pero no existe en lo geográfico':
             insert_matrix= f""" INSERT INTO public.act_sincronizacionregistros 
             (act_sinid, act_sinregid, act_sinregnumpre, act_sinregest, act_sinregestfin, act_predioid, act_sinregobs)
-            VALUES({act_sinid}, {act_sinregid}, '{change['npn']}', 'N', 'N', {change['actpredioid']}, '{change['observacion']}'); """
+            VALUES({act_sinid}, {act_sinregid}, '{change['npn']}', 'N', 'P', {change['actpredioid']}, '{change['observacion']}'); """
         
         else:
             insert_matrix= f""" INSERT INTO public.act_sincronizacionregistros 
@@ -951,20 +955,32 @@ def act_sincronizacionregistros_transaction(cursor,change_matrix,log_file, manza
 
     total=no_actualizados+actualizados
 
-    write_log(log_file, f"Cambios insertados: {total}")
+    write_log(log_file, f"Predios no sincronizados: {no_actualizados}")
+    write_log(log_file, f"Predios sincronizados: {actualizados}")
+    write_log(log_file, f"Total registros insertados en matriz de cambios: {total}")
+
+    log=str(log_file)[-41:]
     
     update_act_sincronizacion=f"""update public.act_sincronizacion set act_sinfechafin =now(),act_sinactualizados ={actualizados}, 
     act_sinnoencontrados={no_actualizados} , act_sintotalregistros ={total}, 
-    act_sinest ='F', act_sinarchivoerror ='{log_file}' 
+    act_sinest ='F', act_sinarchivoerror ='{log}' 
     where public.act_sincronizacion.act_sinid = {act_sinid};"""
     cursor.execute(update_act_sincronizacion)
     
-    update_procesos= f"""update public.procesos set procesos_fechafin =now(), procesos_estado ='F', procesos_ruta ='{log_file}' where procesos_id =21;"""
+    update_procesos= f"""update public.procesos set procesos_fechafin =now(), procesos_estado ='F', procesos_ruta ='{log}' where procesos_id =21;"""
     cursor.execute(update_procesos)
+
+    update_procesoslog=f"""update public.procesoslog set procesoslog_fechafin= now() where procesoslog_id in (
+    select p.procesoslog_id 
+    from public.procesoslog p 
+    where procesos_id=21
+    order by p.procesoslog_id desc 
+    limit 1);"""
+    cursor.execute(update_procesoslog)
 
 # logger
 def create_log(manzana_filter):
-    log_folder = "logs"
+    log_folder= os.getenv("log_folder")
     if not os.path.exists(log_folder):
         os.makedirs(log_folder)
     
@@ -1034,7 +1050,7 @@ def insert_change_matrix(terreno_features,unit_construccion_features, cursor):
             no_actualizados +=1
             
         else:
-            predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':'Sincronizado'}
+            predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':''}
             actualizados +=1
             
         change_matrix.append(predio_change)
@@ -1093,6 +1109,9 @@ def insert_features_to_db():
     # create log file
     log_file = create_log(manzana_filter)
 
+    write_log(log_file,f"Inicio de Sincronización de la manzana {manzana_filter}")
+    write_log(log_file, f"Total predios Multicarto: {len(predios_list)}")
+
 
     terreno_url = os.getenv("featureTerrenoQueryUrl")
     construccion_url = os.getenv("featureConstruccionQueryUrl")
@@ -1103,8 +1122,8 @@ def insert_features_to_db():
     terreno_features = get_features_from_portal(terreno_url, generate_token(terreno_url), [manzana_filter])
     write_csv_file(terreno_features, r"output\total_terrenos.csv", ["codigo"])
 
-    write_log(log_file, f"Total terrenos en fieldmaps: {len(terreno_features)}" )
-    print(f"Total terrenos en fieldmaps: {len(terreno_features)}")
+    write_log(log_file, f"Total terrenos en la GDB: {len(terreno_features)}" )
+    print(f"Total terrenos en la GDB: {len(terreno_features)}")
 
     total_terrenos_BD = 0
     for terreno in terreno_features:
@@ -1116,20 +1135,20 @@ def insert_features_to_db():
 
     write_csv_file(terreno_features, r"output\terrenos_filtrado_aprobado.csv", ["codigo"])
 
-    print(f"Terreno con estado aprobado: {total_terrenos_BD}" )
-    write_log(log_file, f"Terreno con estado aprobado: {total_terrenos_BD}")
+    print(f"Terreno con estado realizado: {total_terrenos_BD}" )
+    write_log(log_file, f"Terreno con estado realizado: {total_terrenos_BD}")
 
     construction_features = get_features_from_portal(
         construccion_url, generate_token(construccion_url), [manzana_filter]
     )
-    print(f"Total construcciones en fieldmaps: {len(construction_features)}")
-    write_log(log_file, f"Total construcciones en fieldmaps: {len(construction_features)}")
+    print(f"Total construcciones en la GDB: {len(construction_features)}")
+    write_log(log_file, f"Total construcciones en la GDB: {len(construction_features)}")
 
     unit_construccion_features = get_features_from_portal(
         unidad_construccion_url, generate_token(unidad_construccion_url), [manzana_filter]
     )
-    print(f"Total unidades en fieldmaps: {len(unit_construccion_features)}")
-    write_log(log_file, f"Total unidades en fieldmaps: {len(unit_construccion_features)}")
+    print(f"Total unidades en la GDB: {len(unit_construccion_features)}")
+    write_log(log_file, f"Total unidades en la GDB: {len(unit_construccion_features)}")
 
     terrain_construction_transaction(terreno_features, construction_features, cur, log_file)
     unit_score_transaction(unit_construccion_features, cur, log_file)
@@ -1139,5 +1158,7 @@ def insert_features_to_db():
     change_matrix, no_actualizados, actualizados = results 
     
     act_sincronizacionregistros_transaction(cur,change_matrix,log_file, manzana_filter, no_actualizados, actualizados)
+
+    write_log(log_file,f"Fin de Sincronización de la manzana {manzana_filter}")
 
 insert_features_to_db()
