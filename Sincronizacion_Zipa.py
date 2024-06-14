@@ -1,4 +1,3 @@
-import csv
 from dotenv import load_dotenv
 import os
 import psycopg2
@@ -164,11 +163,10 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
     inserted_constructions = 0
 
     def get_attribute(layer, attribute_name, default):
-            return (
-                layer["attributes"][attribute_name]
-                if layer["attributes"][attribute_name] is not None
-                else default
-            )
+        if attribute_name in layer["attributes"]:
+            if layer["attributes"][attribute_name] is not None:
+                return layer["attributes"][attribute_name]
+        return default
 
     for terrain in terrain_features:
         npn = terrain["attributes"]["npn_"]
@@ -202,20 +200,20 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             )
             else 1
         )
-        actnumdocreconocedor = get_attribute(terrain, "numero_documento", 'No Registra')
-        actprimernomreconocedor = get_attribute(terrain, "primer_nombre_reconocedor", 'No Registra')
-        actsegnomreconocedor = get_attribute(terrain, "segundo_nombre_reconocedor", 'No Registra')
-        actprimerapellrecon = get_attribute(terrain, "primer_apellido_reconocedor", 'No Registra')
-        actsegapellrecon = get_attribute(terrain, "segundo_apellido_reconocedor", 'No Registra')
+        actnumdocreconocedor = get_attribute(terrain, "numero_documento", '')
+        actprimernomreconocedor = get_attribute(terrain, "primer_nombre_reconocedor", '')
+        actsegnomreconocedor = get_attribute(terrain, "segundo_nombre_reconocedor", '')
+        actprimerapellrecon = get_attribute(terrain, "primer_apellido_reconocedor", '')
+        actsegapellrecon = get_attribute(terrain, "segundo_apellido_reconocedor", '')
         actotroresultadovisita = get_attribute(terrain, "act_otro_r", 'No Registra')
         actdomicilionotificaciones = get_attribute(terrain, "act_domici", 'No Registra')
-        actprimernombre = get_attribute(terrain, "primer_nombre", 'No Registra')
-        actsegundonombre = get_attribute(terrain, "segundo_nombre", 'No Registra')
-        actprimerapellido = get_attribute(terrain, "primer_apellido", 'No Registra')
-        actsegundoapellido = get_attribute(terrain, "segundo_apellido", 'No Registra')
-        actcorreoelectronico = get_attribute(terrain, "act_correo", 'No Registra')
-        actcelular = get_attribute(terrain, "act_celula", 'No Registra')
-        actnumerodocumento = get_attribute(terrain, "act_num_do", 'No Registra')
+        actprimernombre = get_attribute(terrain, "primer_nombre", '')
+        actsegundonombre = get_attribute(terrain, "segundo_nombre", '')
+        actprimerapellido = get_attribute(terrain, "primer_apellido", '')
+        actsegundoapellido = get_attribute(terrain, "segundo_apellido", '')
+        actcorreoelectronico = get_attribute(terrain, "act_correo", '')
+        actcelular = get_attribute(terrain, "act_celula", '')
+        actnumerodocumento = get_attribute(terrain, "act_num_do", '')
         actsuscribeactacolin = terrain["attributes"]["suscribe_acta_de_colindancia"] == 1
         actdespojoabandono = terrain["attributes"]["suscribe_acta_de_colindancia"] == "Si"
         actresultadovisitaid = (
@@ -947,6 +945,12 @@ def act_sincronizacionregistros_transaction(cursor,change_matrix,log_file, manza
     limit 1);"""
     cursor.execute(update_procesoslog)
 
+def update_act_sincronizacion(cursor):
+    update_act_sincronizacion_c=f"""update public.act_sincronizacion set act_sinest ='F'
+    where public.act_sincronizacion.act_sinid in (select as2.act_sinid from act_sincronizacion as2 
+        order by as2.act_sinid desc limit 1);"""
+    cursor.execute(update_act_sincronizacion_c)
+
 # logger
 def create_log(manzana_filter):
     log_folder= os.getenv("log_folder")
@@ -981,7 +985,7 @@ def get_construcciones_by_npn(npn, constructions_features):
 
 
 #funtion to save change_matrix
-def insert_change_matrix(terreno_features,unit_construccion_features, cursor):
+def insert_change_matrix(terreno_features,unit_construccion_features, cursor, log_file):
     change_matrix=[]
     geographic=[]
     actualizados=0
@@ -1011,15 +1015,15 @@ def insert_change_matrix(terreno_features,unit_construccion_features, cursor):
         
     for feature in unit_construccion_features:
         predio_change={}
-        codigo=feature["attributes"]["codigo"]        
+        codigo=feature["attributes"]["npn_"]  
         cursor.execute(f"SELECT actpredioid FROM public.act_predio WHERE actpredionumpred = '{codigo}' and actpredioestado = 'R';")
         result_select_act_predio=cursor.fetchone()
         
-        if result_select_act_predio ==None:
-            select_act_predio=0
+        if result_select_act_predio == None:
+            select_act_predio = 0
         else:
             select_act_predio = result_select_act_predio[0]
-        
+
         if codigo not in geographic and select_act_predio == 0:
             predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':'Unidad PH existente en lo geográfico, pero no existe en lo alfanumérico'}
             geographic.append(codigo)
@@ -1027,42 +1031,76 @@ def insert_change_matrix(terreno_features,unit_construccion_features, cursor):
             change_matrix.append(predio_change)
             
         elif codigo not in geographic and select_act_predio != 0:
-            predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':'Unidad PH sincronizada'}
+            predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':''}
+            geographic.append(codigo)
             actualizados += 1
             change_matrix.append(predio_change)
             
         else:
             continue
+
             
     for unit in predios_list:
         predio_change={}
         cursor.execute(f"SELECT actpredioid FROM public.act_predio WHERE actpredionumpred = '{unit}' and actpredioestado = 'R';")
-        select_act_predio = cursor.fetchone()[0]
-        if unit not in geographic:
-            predio_change={'npn':unit,'actpredioid':select_act_predio, 'observacion':'Predio existente en lo alfanumérico, pero no existe en lo geográfico'}
-            change_matrix.append(predio_change)
-            no_actualizados += 1
-            
+        fetch_result = cursor.fetchone()
+
+        if isinstance(fetch_result, tuple):
+            select_act_predio = fetch_result[0]
+        elif isinstance(fetch_result, int):
+            select_act_predio = fetch_result
         else:
-            continue
+            select_act_predio = None
+
+        try:
+            if unit not in geographic:
+                predio_change={'npn':unit,'actpredioid':select_act_predio, 'observacion':'Predio existente en lo alfanumérico, pero no existe en lo geográfico'}
+                
+                change_matrix.append(predio_change)
+                no_actualizados += 1
+
+            else:
+                continue
+
+        except Exception as e:
+                write_log(log_file,f"Error al buscar el predio: {unit} en Multicarto", e)
 
 
     return  change_matrix, no_actualizados, actualizados
 
+def break_sincronizacion(cursor):
+    select_actsincronizacion=f"""select as2.act_sinest from act_sincronizacion as2 
+        order by as2.act_sinid desc limit 1"""
+    cursor.execute(select_actsincronizacion)
+    estado=cursor.fetchone()[0]
+
+    return estado
+
 
 def insert_features_to_db():
+    manzana_filter= predios_list[0][:17]
+    
     conn = get_db_connection()
     cur = conn.cursor()
 
-    manzana_filter= predios_list[0][:17]
+    estado=break_sincronizacion(cur)
 
-    # clean tables from db before inserting.
-    clean_tables(cur)
+    if estado != 'F':
+        update_act_sincronizacion(cur)
+    else:
+        return
+
 
     # create log file
     log_file = create_log(manzana_filter)
 
     write_log(log_file,f"Inicio de Sincronización de la manzana {manzana_filter}")
+
+
+    # clean tables from db before inserting.
+    clean_tables(cur)
+
+    
     write_log(log_file, f"Total predios Multicarto: {len(predios_list)}")
 
 
@@ -1103,7 +1141,7 @@ def insert_features_to_db():
     terrain_construction_transaction(terreno_features, construction_features, cur, log_file)
     unit_score_transaction(unit_construccion_features, cur, log_file)
 
-    results= insert_change_matrix(terreno_features,unit_construccion_features, cur)
+    results= insert_change_matrix(terreno_features,unit_construccion_features, cur, log_file)
 
     change_matrix, no_actualizados, actualizados = results 
     
