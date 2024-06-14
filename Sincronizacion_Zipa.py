@@ -1053,7 +1053,7 @@ def insert_change_matrix(terreno_features,unit_construccion_features, cursor, lo
             select_act_predio = None
 
         try:
-            if unit not in geographic:
+            if unit not in geographic and select_act_predio != None:
                 predio_change={'npn':unit,'actpredioid':select_act_predio, 'observacion':'Predio existente en lo alfanumérico, pero no existe en lo geográfico'}
                 
                 change_matrix.append(predio_change)
