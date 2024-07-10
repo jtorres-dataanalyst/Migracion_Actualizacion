@@ -171,9 +171,9 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
     for terrain in terrain_features:
         npn = terrain["attributes"]["npn_"]
         actareaterreno = terrain["attributes"].get("act_area_r", 0) or 0
-        actareadigitalterreno = terrain["attributes"].get("SHAPE__Area", 0) or 0
+        actareadigitalterreno = terrain["attributes"].get("area_ctm12", 0) or 0
         acttipoviaid = terrain["attributes"].get("calse_via", 2) or 2
-        actestadoviaid = terrain["attributes"].get("estado_vias", 1) or 1
+        actestadoviaid = terrain["attributes"].get("estdo_vias", 1) or 1
         actinfluenciaviaid = terrain["attributes"].get("influencia_via", 1) or 1
         acttopografiaid = terrain["attributes"].get("codificacion", 1) or 1
         actdestinacionid = terrain["attributes"].get("act_destinaciones", 1) or 1
@@ -216,12 +216,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
         actnumerodocumento = get_attribute(terrain, "act_num_do", '')
         actsuscribeactacolin = terrain["attributes"]["suscribe_acta_de_colindancia"] == 1
         actdespojoabandono = terrain["attributes"]["suscribe_acta_de_colindancia"] == "Si"
-        actresultadovisitaid = (
-            terrain["attributes"]["resultado_visita"] + 1
-            if terrain["attributes"].get("resultado_visita") is not None
-            and terrain["attributes"]["resultado_visita"] == 0
-            else 8
-        )
+        actresultadovisitaid = actresultadovisitaid = terrain["attributes"]["resultado_visita"]
         actestratoid = (
             terrain["attributes"]["estrato"] + 1
             if terrain["attributes"].get("estrato") is not None
@@ -349,7 +344,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 actareaplanoconstruccion = get_attribute(construction, "act_area_p", 0)
                 actconaltura = get_attribute(construction, "act_altura", 0)
                 actconobservaciones = get_attribute(construction, "act_observ", 'Sin observaciones')
-                actareadigitalconstruccion = get_attribute(construction, "SHAPE__Area", 0) 
+                actareadigitalconstruccion = get_attribute(construction, "area_ctm12", 0) 
                 act_pkconstruccion = get_attribute(construction, "pk_constru", 0)
                 actconstruccionfech = datetime.now()
                 actnumeroconstruccion = get_attribute(construction, "no_construccion", 0) 
@@ -466,7 +461,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                 actalcantarillado = get_attribute("act_alcantarillado", 0) == 1
                 actacueducto = get_attribute("act_acueducto", 0) == 1
                 actuniconsobservaciones = get_attribute("act_observaciones", 0)
-                actareaprivadaconstruida = get_attribute("SHAPE__Area", 0)
+                actareaprivadaconstruida = get_attribute("area_ctm12", 0)
                 actanioconstruccion = get_attribute("act_anio_construccion", 0)
                 acttotalplantasunidad = get_attribute("act_total_plantas_unidad", 0)
                 acttotallocales = get_attribute("act_total_locales", 0)
@@ -474,9 +469,9 @@ def unit_score_transaction(unit_features, cursor, log_file):
                 acttotalhabitaciones = get_attribute("act_total_habitaciones", 0)
                 acttipodominioid = 2 if unit["attributes"]["act_tipo_de_dominio"] == 1 else 1
                 actaltura = get_attribute("act_altura", 0)
-                actareaprivadacontruidaph = get_attribute("SHAPE__Area", 0)
-                actareadigitalconstruida =  get_attribute("SHAPE__Area", 0)
-                actareaconstruida =  get_attribute("SHAPE__Area", 0)
+                actareaprivadacontruidaph = get_attribute("area_ctm12", 0)
+                actareadigitalconstruida =  get_attribute("area_ctm12", 0)
+                actareaconstruida =  get_attribute("area_ctm12", 0)
                 actplantaubicacion =  get_attribute("act_planta", 0)
                 actavaluounidadconstruccion =  0
                 # tipo de unidad se impacta como uso y luego se actualiza.
@@ -904,12 +899,12 @@ def act_sincronizacionregistros_transaction(cursor,change_matrix,log_file, manza
 
         if change['actpredioid']==0 or change['observacion']=='Predio existente en lo alfanumérico, pero no existe en lo geográfico':
             insert_matrix= f""" INSERT INTO public.act_sincronizacionregistros 
-            (act_sinid, act_sinregid, act_sinregnumpre, act_sinregest, act_sinregestfin, act_predioid, act_sinregobs)
+            (act_sinid, act_sinregid, act_sinregnumpre, act_sinregest, act_sinregestfin, act_predioid, ACT_SinRegObsSin)
             VALUES({act_sinid}, {act_sinregid}, '{change['npn']}', 'N', 'P', {change['actpredioid']}, '{change['observacion']}'); """
         
         else:
             insert_matrix= f""" INSERT INTO public.act_sincronizacionregistros 
-            (act_sinid, act_sinregid, act_sinregnumpre, act_sinregest, act_sinregestfin, act_predioid, act_sinregobs)
+            (act_sinid, act_sinregid, act_sinregnumpre, act_sinregest, act_sinregestfin, act_predioid, ACT_SinRegObsSin)
             VALUES({act_sinid}, {act_sinregid}, '{change['npn']}', 'S', 'S', {change['actpredioid']}, '{change['observacion']}'); """
         
         try:
