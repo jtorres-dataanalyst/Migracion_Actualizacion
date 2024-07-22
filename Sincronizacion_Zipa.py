@@ -171,9 +171,9 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
     for terrain in terrain_features:
         npn = terrain["attributes"]["npn_"]
         actareaterreno = terrain["attributes"].get("act_area_r", 0) or 0
-        actareadigitalterreno = terrain["attributes"].get("area_ctm12", 0) or 0
+        actareadigitalterreno = terrain["attributes"].get("SHAPE__Area", 0) or 0
         acttipoviaid = terrain["attributes"].get("calse_via", 2) or 2
-        actestadoviaid = terrain["attributes"].get("estdo_vias", 1) or 1
+        actestadoviaid = terrain["attributes"].get("estado_vias", 1) or 1
         actinfluenciaviaid = terrain["attributes"].get("influencia_via", 1) or 1
         acttopografiaid = terrain["attributes"].get("codificacion", 1) or 1
         actdestinacionid = terrain["attributes"].get("act_destinaciones", 1) or 1
@@ -224,14 +224,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             else 7
         )
         actotroestrato = terrain["attributes"].get("otro_estrato_", 0)
-        actrelacionpredioid = (
-            terrain["attributes"]["act_relacion_predio_id"]
-            if (
-                terrain["attributes"].get("act_relacion_predio_id") is not None
-                and terrain["attributes"]["act_relacion_predio_id"] != 0
-            )
-            else 1
-        )
+        actrelacionpredioid = terrain["attributes"].get("act_relacion_predio_id",1)
         actautorizanotificaciones = terrain["attributes"]["autoriza_notificaciones"] == 1
         actterrenogeo = terrain["geometry"]["rings"]
         geometry = format_to_postgis(actterrenogeo)
@@ -344,7 +337,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 actareaplanoconstruccion = get_attribute(construction, "act_area_p", 0)
                 actconaltura = get_attribute(construction, "act_altura", 0)
                 actconobservaciones = get_attribute(construction, "act_observ", 'Sin observaciones')
-                actareadigitalconstruccion = get_attribute(construction, "area_ctm12", 0) 
+                actareadigitalconstruccion = get_attribute(construction, "SHAPE__Area", 0) 
                 act_pkconstruccion = get_attribute(construction, "pk_constru", 0)
                 actconstruccionfech = datetime.now()
                 actnumeroconstruccion = get_attribute(construction, "no_construccion", 0) 
@@ -461,7 +454,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                 actalcantarillado = get_attribute("act_alcantarillado", 0) == 1
                 actacueducto = get_attribute("act_acueducto", 0) == 1
                 actuniconsobservaciones = get_attribute("act_observaciones", 0)
-                actareaprivadaconstruida = get_attribute("area_ctm12", 0)
+                actareaprivadaconstruida = get_attribute("SHAPE__Area", 0)
                 actanioconstruccion = get_attribute("act_anio_construccion", 0)
                 acttotalplantasunidad = get_attribute("act_total_plantas_unidad", 0)
                 acttotallocales = get_attribute("act_total_locales", 0)
@@ -469,9 +462,9 @@ def unit_score_transaction(unit_features, cursor, log_file):
                 acttotalhabitaciones = get_attribute("act_total_habitaciones", 0)
                 acttipodominioid = 2 if unit["attributes"]["act_tipo_de_dominio"] == 1 else 1
                 actaltura = get_attribute("act_altura", 0)
-                actareaprivadacontruidaph = get_attribute("area_ctm12", 0)
-                actareadigitalconstruida =  get_attribute("area_ctm12", 0)
-                actareaconstruida =  get_attribute("area_ctm12", 0)
+                actareaprivadacontruidaph = get_attribute("SHAPE__Area", 0)
+                actareadigitalconstruida =  get_attribute("SHAPE__Area", 0)
+                actareaconstruida =  get_attribute("SHAPE__Area", 0)
                 actplantaubicacion =  get_attribute("act_planta", 0)
                 actavaluounidadconstruccion =  0
                 # tipo de unidad se impacta como uso y luego se actualiza.
