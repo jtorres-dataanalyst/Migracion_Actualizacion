@@ -982,35 +982,59 @@ def insert_change_matrix(terreno_features,unit_construccion_features, cursor, lo
     for feature in terreno_features:
         predio_change={}
         codigo=feature["attributes"]["codigo"]        
-        cursor.execute(f"SELECT actpredioid FROM public.act_predio WHERE actpredionumpred = '{codigo}' and actpredioestado = 'R';")
+        cursor.execute(f"SELECT actpredioid FROM public.act_predio WHERE actpredionumpred = '{codigo}' and actpredioestado in ('R');")
         result_select_act_predio=cursor.fetchone()
         
         if result_select_act_predio ==None:
             select_act_predio=0
         else:
             select_act_predio = result_select_act_predio[0]
+            cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {select_act_predio} order by act_sinid desc limit 1;  ")
+            result_select_estado= cursor.fetchone()
+
+            if result_select_estado ==  None:
+                select_actpredioestado = '0'
+
+            else:
+                select_actpredioestado = result_select_estado[0]
+
         
         if select_act_predio==0:
             predio_change={'npn':codigo,'actpredioid':0, 'observacion':'Predio existente en lo geográfico, pero no existe en lo alfanumérico'}
             no_actualizados +=1
-            
-        else:
+
+            change_matrix.append(predio_change)
+            geographic.append(codigo)
+
+        elif select_act_predio != 0 and select_actpredioestado != 'A':
             predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':''}
             actualizados +=1
+
+            change_matrix.append(predio_change)
+            geographic.append(codigo)
             
-        change_matrix.append(predio_change)
-        geographic.append(codigo)
+        else:
+            continue
+            
         
     for feature in unit_construccion_features:
         predio_change={}
         codigo=feature["attributes"]["npn_"]  
-        cursor.execute(f"SELECT actpredioid FROM public.act_predio WHERE actpredionumpred = '{codigo}' and actpredioestado = 'R';")
+        cursor.execute(f"SELECT actpredioid FROM public.act_predio WHERE actpredionumpred = '{codigo}' and actpredioestado in ('R');")
         result_select_act_predio=cursor.fetchone()
         
-        if result_select_act_predio == None:
-            select_act_predio = 0
+        if result_select_act_predio ==None:
+            select_act_predio=0
         else:
             select_act_predio = result_select_act_predio[0]
+            cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {select_act_predio} order by act_sinid desc limit 1;  ")
+            result_select_estado= cursor.fetchone()
+
+            if result_select_estado ==  None:
+                select_actpredioestado = '0'
+
+            else:
+                select_actpredioestado = result_select_estado[0]
 
         if codigo not in geographic and select_act_predio == 0:
             predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':'Unidad PH existente en lo geográfico, pero no existe en lo alfanumérico'}
@@ -1018,7 +1042,7 @@ def insert_change_matrix(terreno_features,unit_construccion_features, cursor, lo
             no_actualizados +=1
             change_matrix.append(predio_change)
             
-        elif codigo not in geographic and select_act_predio != 0:
+        elif codigo not in geographic and select_act_predio != 0 and select_actpredioestado != 'A':
             predio_change={'npn':codigo,'actpredioid':select_act_predio, 'observacion':''}
             geographic.append(codigo)
             actualizados += 1
