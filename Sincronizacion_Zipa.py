@@ -237,8 +237,16 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             predioid=0
         else: 
             predioid=result_predioid[0]
+            cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {select_act_predio} order by act_sinid desc limit 1;  ")
+            result_select_estado= cursor.fetchone()
 
-        if predioid !=0:
+            if result_select_estado ==  None:
+                select_actpredioestado = '0'
+
+            else:
+                select_actpredioestado = result_select_estado[0]
+
+        if predioid !=0 and select_actpredioestado != 'A':
 
             insert_terrain = f"""
                 INSERT INTO public.act_terreno (
@@ -424,7 +432,22 @@ def unit_score_transaction(unit_features, cursor, log_file):
 
             contruction_was_inserted = cursor.fetchone()
 
-            if contruction_was_inserted:
+            if contruction_was_inserted == None:
+                construction = 0
+
+            else: 
+                construction = contruction_was_inserted[2]
+                cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {npn_unidad} order by act_sinid desc limit 1;  ")
+                result_select_estado= cursor.fetchone()
+
+                if result_select_estado ==  None:
+                    select_actpredioestado = '0'
+
+                else:
+                    select_actpredioestado = result_select_estado[0]
+
+
+            if construction !=0 and select_actpredioestado !='A':
                 act_predioid = contruction_was_inserted[2]
 
                 es_ph = int(npn_unidad[21]) == 9
