@@ -224,7 +224,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             else 7
         )
         actotroestrato = terrain["attributes"].get("otro_estrato_", 0)
-        actrelacionpredioid = terrain["attributes"].get("act_relacion_predio_id",1)
+        actrelacionpredioid = terrain["attributes"].get("act_relacion_predio_id",1) or 'NULL'
         actautorizanotificaciones = terrain["attributes"]["autoriza_notificaciones"] == 1
         actterrenogeo = terrain["geometry"]["rings"]
         geometry = format_to_postgis(actterrenogeo)
@@ -237,7 +237,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
             predioid=0
         else: 
             predioid=result_predioid[0]
-            cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {select_act_predio} order by act_sinid desc limit 1;  ")
+            cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {predioid} order by act_sinid desc limit 1;  ")
             result_select_estado= cursor.fetchone()
 
             if result_select_estado ==  None:
@@ -437,7 +437,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
 
             else: 
                 construction = contruction_was_inserted[2]
-                cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {npn_unidad} order by act_sinid desc limit 1;  ")
+                cursor.execute(f"select act_sinestapr from act_sincronizacionregistros where act_predioid = {construction} order by act_sinid desc limit 1;  ")
                 result_select_estado= cursor.fetchone()
 
                 if result_select_estado ==  None:
