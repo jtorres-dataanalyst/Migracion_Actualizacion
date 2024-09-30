@@ -3,6 +3,10 @@ import os
 import psycopg2
 import requests
 from datetime import datetime
+import pytz 
+
+#GMT
+time_zone = pytz.timezone('America/Bogota')
 
 # this loads environment variables
 load_dotenv()
@@ -15,6 +19,7 @@ def get_db_connection():
             "database": os.getenv("database"),
             "user": os.getenv("dbuser"),
             "password": os.getenv("dbpassword"),
+            "port": os.getenv("port")
         }
 
         conn = psycopg2.connect(**connection_params)
@@ -90,6 +95,7 @@ def clean_tables(cursor):
         "act_grupocalificacion",
         "act_califconvencional",
         "act_califnoconvencion",
+        "act_imarecpre",
         "act_unidadconstruccion",
         "act_construccion",
         "act_terreno",
@@ -173,12 +179,12 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
         actareaterreno = terrain["attributes"].get("act_area_r", 0) or 0
         actareadigitalterreno = terrain["attributes"].get("SHAPE__Area", 0) or 0
         acttipoviaid = terrain["attributes"].get("calse_via", 2) or 2
-        actestadoviaid = terrain["attributes"].get("estado_vias", 1) or 1
+        actestadoviaid = terrain["attributes"].get("estado_vias", 1) + 1
         actinfluenciaviaid = terrain["attributes"].get("influencia_via", 1) or 1
         acttopografiaid = terrain["attributes"].get("codificacion", 1) or 1
         actdestinacionid = terrain["attributes"].get("act_destinaciones", 1) or 1
         actterrenoipmod = "0.0.0.00"
-        actterrenofech = datetime.now()
+        actterrenofech = datetime.now(time_zone)
         actterrenousumod = "usuario"
         actterrenoipcre = "0.0.0.00"
         actterrenousucre = "usuario"
@@ -190,7 +196,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
         actfechavisitapredial = (
             datetime.fromtimestamp(terrain["attributes"]["act_fecha_"] / 1000)
             if terrain["attributes"]["act_fecha_"] is not None
-            else datetime.now()
+            else datetime.now(time_zone)
         )
         tipoidentificacion_id = (
             int(terrain["attributes"]["tipo_documento"])
@@ -264,8 +270,8 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                     '{actterrenoipmod}', '{actterrenofech}', '{actterrenousumod}',
                     '{actterrenoipcre}', '{actterrenofech}', '{actterrenousucre}',
                     False, '{actobservaciones}', 'f', 'sin observaciones', 'f',
-                    ST_Transform(ST_GeomFromText('{geometry}', 3857), 4326),
-                    ST_Transform(ST_GeomFromText('{geometry}', 3857), 9377)
+                    ST_Transform(ST_GeomFromText('{geometry}', 9377), 4326),
+                    ST_GeomFromText('{geometry}', 9377)
                 )
                 RETURNING actterrenoid;
             """
@@ -347,7 +353,7 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                 actconobservaciones = get_attribute(construction, "act_observ", 'Sin observaciones')
                 actareadigitalconstruccion = get_attribute(construction, "SHAPE__Area", 0) 
                 act_pkconstruccion = get_attribute(construction, "pk_constru", 0)
-                actconstruccionfech = datetime.now()
+                actconstruccionfech = datetime.now(time_zone)
                 actnumeroconstruccion = get_attribute(construction, "no_construccion", 0) 
                 actconstgeo = construction["geometry"]["rings"]
                 geometry_construction = format_to_postgis(actconstgeo)
@@ -377,8 +383,8 @@ def terrain_construction_transaction(terrain_features, construction_features, cu
                         'L', False,
                         'Sin Observaciones', 'F', 
                         'Sin Observaciones',
-                        ST_Transform(ST_GeomFromText('{geometry_construction}', 3857), 4326),
-                        ST_Transform(ST_GeomFromText('{geometry_construction}', 3857), 9377),
+                        ST_Transform(ST_GeomFromText('{geometry_construction}', 9377), 4326),
+                        ST_GeomFromText('{geometry_construction}', 9377),
                         {actnumeroconstruccion}
                     )
                     RETURNING act_pkconstruccion, actpredioid;
@@ -496,7 +502,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                 actunidadcontruccionipcre = "0.0.0.00"
                 actunidadcontruccionusumod = "usuario"
                 actunidadcontruccionusucre = "usuario"
-                actunidadcontruccionfech = datetime.now()
+                actunidadcontruccionfech = datetime.now(time_zone)
                 
                 # # # # # # # # # # # # # # # # # # # # # # #            C A L I F I C A C I O N E S                 # # # # # # # # # # # # # # # # # # # # # # # #
 
@@ -656,8 +662,8 @@ def unit_score_transaction(unit_features, cursor, log_file):
                         '{actunidadcontruccionusucre}','{actunidadcontruccionfech}', {act_predioid},
                         'L','L','Sin Observaciones',
                         False, 'Sin Observaciones',{actnumerounidadcons},
-                        ST_Transform(ST_GeomFromText('{unit_geometry}', 3857), 4326),
-                        ST_Transform(ST_GeomFromText('{unit_geometry}', 3857), 9377)
+                        ST_Transform(ST_GeomFromText('{unit_geometry}', 9377), 4326),
+                        ST_GeomFromText('{unit_geometry}', 9377)
                     ) RETURNING actunidadcontruccionid;
                 """
 
@@ -714,7 +720,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                             )
                         VALUES (
                             {actunidadconstruccionid}, {anexotipo_id}, {actpuntaje},
-                            '{actavaluounidadconstruccion}', '{datetime.now()}', '{actunidadcontruccionipmod}',
+                            '{actavaluounidadconstruccion}', '{datetime.now(time_zone)}', '{actunidadcontruccionipmod}',
                             '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
                             );
                     """
@@ -743,7 +749,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                             )
                         VALUES (
                             {ACT_tipo_calificacion_id}, 0, {actunidadconstruccionid},
-                            '{actunidadcontruccionipmod}', '{datetime.now()}', '{actunidadcontruccionusumod}',
+                            '{actunidadcontruccionipmod}', '{datetime.now(time_zone)}', '{actunidadcontruccionusumod}',
                             '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}'
                                 )
                         RETURNING actcalifconvencionalid;
@@ -772,7 +778,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                                     )
                                 VALUES (
                                     {actcalifconvencionalid}, {code}, {estado_conservacion},
-                                    0, '{actunidadcontruccionipmod}', '{datetime.now()}',
+                                    0, '{actunidadcontruccionipmod}', '{datetime.now(time_zone)}',
                                     '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', '{actunidadcontruccionfech}',
                                     '{actunidadcontruccionusucre}'
                                         ) 
@@ -826,7 +832,7 @@ def unit_score_transaction(unit_features, cursor, log_file):
                                         )
                                         VALUES (
                                             {actgrupocalifid}, {tipoobjetoconstru_puntos}, '{actunidadcontruccionipmod}', 
-                                            '{datetime.now()}', '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', 
+                                            '{datetime.now(time_zone)}', '{actunidadcontruccionusumod}', '{actunidadcontruccionusucre}', 
                                             '{actunidadcontruccionfech}', '{actunidadcontruccionusucre}', {tipoobjetoconstru_id})
                                         RETURNING actobjetoconstruccionid;
                                     """
@@ -873,6 +879,10 @@ def unit_score_transaction(unit_features, cursor, log_file):
                         print(f"Error en UPDATE de Calificación total en tabla act_califconvencional con la sentencia SQL: {updateCalificacionTotal}", e)
                         write_log(log_file, f"Error en UPDATE de Calificación total en tabla act_califconvencional con la sentencia SQL: {updateCalificacionTotal}", e)
 
+            elif construction !=0 and select_actpredioestado =='A':
+            
+                continue
+            
             else:
                 print(f"Pk_construccion no coincide para la unidad con npn: {npn_unidad}")
                 write_log(log_file, f"Pk_construccion no coincide para la unidad con npn: {npn_unidad}")
@@ -968,7 +978,7 @@ def create_log(manzana_filter):
     if not os.path.exists(log_folder):
         os.makedirs(log_folder)
     
-    now = datetime.now()
+    now = datetime.now(time_zone)
     timestamp = now.strftime("%Y-%m-%d_%H-%M-%S")
     log_file = f"{manzana_filter}_{timestamp}.txt"
 
@@ -980,9 +990,9 @@ def create_log(manzana_filter):
 def write_log(log_file, result, error=None):
      with open(log_file, "a") as file:
         if error:
-            file.write(f"{datetime.now()}: {result}. Error: {error}\n")
+            file.write(f"{datetime.now(time_zone)}: {result}. Error: {error}\n")
         else:
-            file.write(f"{datetime.now()}: {result}\n")
+            file.write(f"{datetime.now(time_zone)}: {result}\n")
 
 # function to filter constructions based on npn os terrain
 def get_construcciones_by_npn(npn, constructions_features):
