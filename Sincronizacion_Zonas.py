@@ -138,8 +138,14 @@ def zhg_transaction(zhg_features, cursor, log_file):
         else:
             clase_suelo = 1
 
-        num_zona = get_attribute(zhg, "COD_ZHG", 0)
-        valor = get_attribute(zhg, "Valor_M2", 0) 
+        num_zona = get_attribute(zhg, "cod_zhg", "0")
+        if num_zona.strip() == '':
+            num_zona = 0
+        else:
+            num_zona = num_zona
+
+        valor = get_attribute(zhg, "valorm2", 0) 
+
         if zhg["geometry"] is not None:
             actterrenogeo = zhg["geometry"]["rings"]
         else:
