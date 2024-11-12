@@ -76,7 +76,7 @@ def get_features_from_portal(url, token):
 
 
     
-predios_list=[]
+'''predios_list=[]
 
 route_predios= os.getenv("predios")
 
@@ -84,7 +84,7 @@ with open(route_predios,'r') as file:
     for line in file:
         codigo= line.strip()
         if codigo:
-            predios_list.append(codigo)
+            predios_list.append(codigo)'''
 
 # funtion to clear all tables  
 def clean_tables(cursor):
