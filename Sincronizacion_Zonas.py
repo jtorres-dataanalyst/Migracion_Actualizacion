@@ -76,7 +76,7 @@ def get_features_from_portal(url, token):
 
 
     
-'''predios_list=[]
+predios_list=[]
 
 route_predios= os.getenv("predios")
 
@@ -84,7 +84,7 @@ with open(route_predios,'r') as file:
     for line in file:
         codigo= line.strip()
         if codigo:
-            predios_list.append(codigo)'''
+            predios_list.append(codigo)
 
 # funtion to clear all tables  
 def clean_tables(cursor):
@@ -139,12 +139,12 @@ def zhg_transaction(zhg_features, cursor, log_file):
             clase_suelo = 1
 
         num_zona = get_attribute(zhg, "cod_zhg", "0")
-        if num_zona.strip() == '':
+        if num_zona == 0:
             num_zona = 0
         else:
             num_zona = num_zona
 
-        valor = get_attribute(zhg, "valorm2", 0) 
+        valor = get_attribute(zhg, "valor_m2", 0) 
 
         if zhg["geometry"] is not None:
             actterrenogeo = zhg["geometry"]["rings"]
@@ -158,7 +158,7 @@ def zhg_transaction(zhg_features, cursor, log_file):
 
         insert_zhg= f"""INSERT INTO public.act_zhg
             (sueloid, actzhgnum, actzhggeo, actzhgvalm, geomproy)
-            VALUES({clase_suelo}, {num_zona}, ST_Transform(ST_GeomFromText('{geometry}', 9377), 4326), {valor}, ST_Force3D(ST_GeomFromText('{geometry}', 9377)));"""
+            VALUES({clase_suelo}, {num_zona}, ST_Transform(ST_MakeValid(ST_GeomFromText('{geometry}', 9377)), 4326), {valor}, ST_Force3D(ST_MakeValid(ST_GeomFromText('{geometry}', 9377))));"""
             
         try:
             cursor.execute(insert_zhg)
@@ -218,6 +218,7 @@ def insert_features_to_db():
     # get features from portal layers
 
     zhg_features = get_features_from_portal(zhg_url, generate_token(zhg_url))
+    
 
     write_log(log_file, f"Total zonas en la GDB: {len(zhg_url)}" )
     print(f"Total zonas en la GDB: {len(zhg_url)}")
@@ -225,5 +226,13 @@ def insert_features_to_db():
     zhg_transaction(zhg_features, cur, log_file)
 
     write_log(log_file,f"Fin de Sincronización de las Zonas Homogéneas Geoeconómicas")
-
+    update_procesos= f"""update public.procesos set procesos_fechafin =now(), procesos_estado ='F' where procesos_id =23;"""
+    cur.execute(update_procesos)
+    update_procesoslog=f"""update public.procesoslog set procesoslog_fechafin= now() where procesoslog_id in (
+    select p.procesoslog_id 
+    from public.procesoslog p 
+    where procesos_id=23
+    order by p.procesoslog_id desc 
+    limit 1);"""
+    cur.execute(update_procesoslog)
 insert_features_to_db()
