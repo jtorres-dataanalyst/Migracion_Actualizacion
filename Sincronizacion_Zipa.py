@@ -98,10 +98,11 @@ def clean_tables(cursor):
         "act_imarecpre",
         "act_unidadconstruccion",
         "act_construccion",
+        "act_terrenozhg"
         "act_terreno",
         "act_ofertasmerinm",
         "act_contactovisita",
-        "act_datoslevantamiento",
+        "act_datoslevantamiento"
     ]
 
     for table in tables_to_clear:
@@ -140,6 +141,9 @@ def clean_tables(cursor):
                     cursor.execute(f"""delete from act_contactovisita 
                                 where actdatoslevantamientoid in (select ad.actdatoslevantamientoid from act_datoslevantamiento ad where ad.actpredioid ={actpredioid});""")
                     
+                elif table== "act_terrenozhg":
+                    cursor.execute(f"""delete from act_terrenozhg 
+                                where actterrenoid in (select at2.actterrenoid from act_terreno at2 join act_predio ap on at2.actpredioid = ap.actpredioid where ap.actpredioid ={actpredioid});""")
                 else:
                     cursor.execute(f"""delete from {table} where actpredioid={actpredioid};""")
 
